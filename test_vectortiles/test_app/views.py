@@ -63,6 +63,7 @@ class LayerView(MultipleVectorLayers, MVTView):
         cache_key = sha256(
             f"tilejson-{self.get_layers_last_update()}-{z}-{x}-{y}".encode()
         ).hexdigest()
+
         if cache.has_key(cache_key):  # NOQA W601
             tile, status = cache.get(cache_key), 200
 
