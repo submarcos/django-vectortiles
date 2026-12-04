@@ -1,5 +1,7 @@
+import json
+
 import mapbox_vector_tile
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from rest_framework.test import APIRequestFactory
 
@@ -92,6 +94,16 @@ class VectorTileTestCase(VectorTileBaseTest):
         self.assertEqual(response.status_code, 204)
         self.assertEqual(response.content, b"")
 
+    def test_invalid_tile_coordinates_return_400_without_db_queries(self):
+        with self.assertNumQueries(0):
+            response = self.client.get(reverse("feature", args=(0, 1, 0)))
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.content, b"")
+
+        with self.assertNumQueries(0):
+            response = self.client.get(reverse("feature", args=(31, 0, 0)))
+        self.assertEqual(response.status_code, 400)
+
     def test_get_url_defined_prefix_in_attribute(self):
         class TestView(MVTView):
             prefix_url = "test"
@@ -151,6 +163,96 @@ class VectorTileTileJSONTestCase(VectorTileBaseTest):
         instance = TestView()
         self.assertEqual(instance.tile_url, instance.get_tile_url())
 
+    def test_tilejson_get_url_default_prefix(self):
+        class TestTileJSONView(TileJSONView):
+            pass
+
+        self.assertEqual(
+            str(TestTileJSONView.get_url()),
+            "<URLPattern 'testtilejsonview/tiles.json'>",
+        )
+
+    def test_tilejson_get_url_defined_prefix_in_attribute(self):
+        class TestTileJSONView(TileJSONView):
+            prefix_url = "city-and-states"
+
+        url_pattern = TestTileJSONView.get_url(url_name="city-tilejson")
+        self.assertEqual(
+            str(url_pattern),
+            "<URLPattern 'city-and-states/tiles.json' [name='city-tilejson']>",
+        )
+
+    def test_tilejson_get_url_defined_prefix_and_filename_in_param(self):
+        class TestTileJSONView(TileJSONView):
+            pass
+
+        url_pattern = TestTileJSONView.get_url(
+            prefix="custom", filename="tilejson.json"
+        )
+        self.assertEqual(
+            str(url_pattern),
+            "<URLPattern 'custom/tilejson.json'>",
+        )
+
+    def test_tilejson_get_url_resolves_relative_tile_url(self):
+        class CityAndStateTileJSON(TileJSONView):
+            prefix_url = "city-and-states"
+
+        url_pattern = CityAndStateTileJSON.get_url()
+        request = RequestFactory().get("/api/city-and-states/tiles.json")
+        response = url_pattern.callback(request)
+        self.assertEqual(response.status_code, 200)
+        content = json.loads(response.content)
+        self.assertEqual(
+            content["tiles"],
+            ["http://testserver/api/city-and-states/{z}/{x}/{y}"],
+        )
+
+    def test_tilejson_get_url_with_explicit_tile_url_string(self):
+        class CityAndStateTileJSON(TileJSONView):
+            prefix_url = "city-and-states"
+
+        url_pattern = CityAndStateTileJSON.get_url(tile_url="/tiles/cities/{z}/{x}/{y}")
+        request = RequestFactory().get("/city-and-states/tiles.json")
+        response = url_pattern.callback(request)
+        content = json.loads(response.content)
+        self.assertEqual(
+            content["tiles"],
+            ["http://testserver/tiles/cities/{z}/{x}/{y}"],
+        )
+
+    def test_tilejson_get_url_with_url_pattern(self):
+        class CityAndStateTileView(MVTView):
+            prefix_url = "city-and-states"
+
+        class CityAndStateTileJSON(TileJSONView):
+            prefix_url = "tilejson"
+
+        url_pattern = CityAndStateTileJSON.get_url(
+            tile_url=CityAndStateTileView.get_url()
+        )
+        request = RequestFactory().get("/tilejson/tiles.json")
+        response = url_pattern.callback(request)
+        content = json.loads(response.content)
+        self.assertEqual(
+            content["tiles"],
+            ["http://testserver/city-and-states/{z}/{x}/{y}"],
+        )
+
+    def test_tilejson_get_url_preserves_class_tile_url(self):
+        class CustomTileJSON(TileJSONView):
+            prefix_url = "city-and-states"
+            tile_url = "/custom/tiles/{z}/{x}/{y}"
+
+        url_pattern = CustomTileJSON.get_url()
+        request = RequestFactory().get("/city-and-states/tiles.json")
+        response = url_pattern.callback(request)
+        content = json.loads(response.content)
+        self.assertEqual(
+            content["tiles"],
+            ["http://testserver/custom/tiles/{z}/{x}/{y}"],
+        )
+
 
 class VectorTileDRFTestCase(VectorTileBaseTest):
     def test_mvt_api_view_returns_200_with_valid_tile(self):
@@ -167,6 +269,14 @@ class VectorTileDRFTestCase(VectorTileBaseTest):
         response = FeatureAPIView.as_view()(request, z=10, x=0, y=0)
         response.render()
         self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.content, b"")
+
+    def test_mvt_api_view_returns_400_for_invalid_coordinates(self):
+        request = APIRequestFactory().get("/features/tile/0/1/0")
+        with self.assertNumQueries(0):
+            response = FeatureAPIView.as_view()(request, z=0, x=1, y=0)
+            response.render()
+        self.assertEqual(response.status_code, 400)
         self.assertEqual(response.content, b"")
 
     def test_mvt_renderer_returns_raw_bytes(self):

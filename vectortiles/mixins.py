@@ -1,6 +1,7 @@
-from urllib.parse import unquote, urljoin
+import re
+from urllib.parse import unquote, urljoin, urlsplit
 
-from django.urls import path
+from django.urls import URLPattern, path
 
 from vectortiles import settings as app_settings
 
@@ -40,28 +41,35 @@ class BaseTileJSONView(BaseVectorView):
     max_zoom = None  # 0 - 30 range. greater than equal than min_zoom. By default, it's max_zoom of all layers.
     fill_zoom = None
     legend = None
-    bounds = [-180, -85.05112877980659, 180, 85.0511287798066]
+    bounds = (-180, -85.05112877980659, 180, 85.0511287798066)
     center = None
     scheme = "xyz"
     version = "1.0.0"
+    tile_url = None
+    tilejson_filename = "tiles.json"
 
-    def __init__(self, *args, **kwargs):
-        if self.get_min_zoom() > self.get_max_zoom():
+    def validate_zoom(self, min_zoom=None, max_zoom=None):
+        """Validate min_zoom and max_zoom bounds according to TileJSON 3.0.0."""
+        if min_zoom is None:
+            min_zoom = self.get_min_zoom()
+        if max_zoom is None:
+            max_zoom = self.get_max_zoom()
+        if min_zoom > max_zoom:
             msg = "min_zoom must be lower than equal than max_zoom"
             raise ValueError(msg)
-        if not (0 <= self.get_min_zoom() <= 30):
+        if not (0 <= min_zoom <= 30):
             msg = "min_zoom should be in range 0 - 30"
             raise ValueError(msg)
-        if not (0 <= self.get_max_zoom() <= 30):
+        if not (0 <= max_zoom <= 30):
             msg = "max_zoom should be in range 0 - 30"
             raise ValueError(msg)
-        super().__init__(*args, **kwargs)
 
-    def get_min_zoom(self):
+    def get_min_zoom(self, layers=None):
         """Get tilejson minzoom from layers or self.min_zoom"""
+        layers = self.get_layers() if layers is None else layers
         try:
             # minimum zoom level from layers
-            layers_min_zoom = min(layer.get_min_zoom() for layer in self.get_layers())
+            layers_min_zoom = min(layer.get_min_zoom() for layer in layers)
         except ValueError:
             # case there is no layer defined ...
             layers_min_zoom = None
@@ -76,11 +84,12 @@ class BaseTileJSONView(BaseVectorView):
         # if self.min_zoom not defined, return layers_min_zoom or 0
         return layers_min_zoom if layers_min_zoom is not None else 0
 
-    def get_max_zoom(self):
+    def get_max_zoom(self, layers=None):
         """Get tilejson maxzoom from layers or self.max_zoom"""
+        layers = self.get_layers() if layers is None else layers
         try:
             # maximum zoom level from layers
-            layers_max_zoom = min(layer.get_max_zoom() for layer in self.get_layers())
+            layers_max_zoom = max(layer.get_max_zoom() for layer in layers)
         except ValueError:
             # case there is no layer defined ...
             layers_max_zoom = None
@@ -122,17 +131,54 @@ class BaseTileJSONView(BaseVectorView):
     def get_version(self):
         return self.version
 
+    def get_tile_url(self):
+        return self.tile_url
+
     def get_tile_urls(self, tile_url):
         if app_settings.VECTOR_TILES_URLS:
+            tile_path = (
+                urlsplit(self.request.build_absolute_uri(tile_url)).path
+                if getattr(self, "request", None) is not None
+                else tile_url
+            )
             return [
-                unquote(urljoin(hostname, tile_url))
+                unquote(urljoin(hostname, tile_path))
                 for hostname in app_settings.VECTOR_TILES_URLS
             ]
-        else:
-            return [unquote(self.request.build_absolute_uri(tile_url))]
+        return [unquote(self.request.build_absolute_uri(tile_url))]
+
+    @classmethod
+    def get_default_tilejson_filename(cls):
+        return cls.tilejson_filename
+
+    @classmethod
+    def get_url(cls, prefix=None, tile_url=None, url_name=None, filename=None):
+        """Generate URL to serve TileJSON"""
+        prefix = prefix or cls.get_default_prefix_tiles_url()
+        filename = filename or cls.get_default_tilejson_filename()
+
+        initkwargs = {}
+        if tile_url is not None:
+            if isinstance(tile_url, URLPattern):
+                route = re.sub(r"<(?:\w+:)?(\w+)>", r"{\1}", str(tile_url.pattern))
+                initkwargs["tile_url"] = f"/{route.lstrip('/')}"
+            else:
+                initkwargs["tile_url"] = tile_url
+        elif cls.tile_url is None:
+            initkwargs["tile_url"] = BaseVectorTileView.get_default_url_pattern()
+
+        return path(
+            f"{prefix}/{filename}",
+            cls.as_view(**initkwargs),
+            name=url_name,
+        )
 
     def get_tilejson(self, tile_url, version="3.0.0"):
         # https://github.com/mapbox/tilejson-spec/tree/master/3.0.0
+        layers = self.get_layers()
+        min_zoom = self.get_min_zoom(layers=layers)
+        max_zoom = self.get_max_zoom(layers=layers)
+        self.validate_zoom(min_zoom=min_zoom, max_zoom=max_zoom)
         return {
             "tilejson": version,
             "name": self.get_name(),
@@ -140,16 +186,14 @@ class BaseTileJSONView(BaseVectorView):
             "legend": self.get_legend(),
             "attribution": self.get_attribution(),
             "tiles": self.get_tile_urls(tile_url),
-            "minzoom": self.get_min_zoom(),
-            "maxzoom": self.get_max_zoom(),
+            "minzoom": min_zoom,
+            "maxzoom": max_zoom,
             "fillzoom": self.get_fill_zoom(),
             "bounds": self.get_bounds(),
             "center": self.get_center(),
             "scheme": self.get_scheme(),
             "version": self.get_version(),
-            "vector_layers": [
-                layer.get_tilejson_vector_layer() for layer in self.get_layers()
-            ],
+            "vector_layers": [layer.get_tilejson_vector_layer() for layer in layers],
         }
 
 
@@ -157,6 +201,15 @@ class BaseVectorTileView(BaseVectorView):
     """Base mixin to handle vector tile in a django View"""
 
     content_type = app_settings.VECTOR_TILES_CONTENT_TYPE
+    invalid_tile_status = 400
+
+    @classmethod
+    def validate_tile_coordinates(cls, z, x, y):
+        """Return True if (z, x, y) are valid XYZ tile coordinates."""
+        if not (0 <= z <= 30):
+            return False
+        max_coord = (1 << z) - 1
+        return 0 <= x <= max_coord and 0 <= y <= max_coord
 
     def get_layer_tiles(self, z, x, y):
         layers = self.get_layers()
@@ -166,6 +219,8 @@ class BaseVectorTileView(BaseVectorView):
         raise Exception(msg)
 
     def get_content_status(self, z, x, y):
+        if not self.validate_tile_coordinates(z, x, y):
+            return b"", self.invalid_tile_status
         content = self.get_layer_tiles(z, x, y)
         return (content, 200) if content else (content, 204)
 

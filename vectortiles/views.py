@@ -5,11 +5,6 @@ from vectortiles.mixins import BaseTileJSONView, BaseVectorTileView
 
 
 class TileJSONView(BaseTileJSONView, View):
-    tile_url = None
-
-    def get_tile_url(self):
-        return self.tile_url
-
     def get(self, request, *args, **kwargs):
         return JsonResponse(self.get_tilejson(self.get_tile_url()))
 

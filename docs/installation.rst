@@ -14,6 +14,13 @@ PostGIS 3.1+ backend (default)
 * PostgreSQL with PostGIS 3.1+ extension enabled (minimum version supported by Django 5.2; see `PostGIS installation <https://docs.djangoproject.com/en/stable/ref/contrib/gis/install/postgis/>`_)
 * Configure Django to use the ``django.contrib.gis.db.backends.postgis`` database backend.
 
+PostGIS 3.1+ backend usage
+**************************
+
+* You need a PostgreSQL database with PostGIS 3.1+ extension enabled (required by Django 5.2+). (See `<https://docs.djangoproject.com/en/stable/ref/contrib/gis/install/postgis/>`_)
+
+* You need to enable and use **django.contrib.gis.db.backends.postgis** database backend.
+
 .. code-block:: bash
 
    pip install "psycopg[binary]"  # or psycopg2-binary
