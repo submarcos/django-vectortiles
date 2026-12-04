@@ -53,6 +53,11 @@ Vector Layers
 
       Name of the geometry field or geometry annotation on the queryset. Defaults to ``"geom"``.
 
+   .. py:attribute:: id_field
+      :type: str | None
+
+      Optional integer field name used as MVT feature ID (PostGIS ``ST_AsMVT`` ``feature_id_name`` and ``mapbox_vector_tile``). Defaults to ``None``.
+
    .. py:attribute:: tile_fields
       :type: tuple[str, ...] | None
 

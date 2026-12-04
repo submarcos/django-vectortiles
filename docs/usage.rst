@@ -31,6 +31,7 @@ Start by creating vector layers for your data...
     class CityVectorLayer(VectorLayer):
         model = City  # or set queryset / override get_queryset()
         id = "cities"  # layer id in your vector tile (can also override get_id())
+        id_field = "id"  # optional integer field used as MVT feature id (enables MapLibre setFeatureState)
         tile_fields = ("city_code", "name")  # fields to include in tile
         min_zoom = 10  # minimum zoom level to include layer; avoid embedding data not shown in your style
 

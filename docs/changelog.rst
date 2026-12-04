@@ -22,6 +22,7 @@ Unreleased
   
 **Enhancements**
 
+  - Add ``id_field`` (and ``get_id_field()``) on ``BaseVectorLayerMixin`` to populate MVT feature IDs via PostGIS ``ST_AsMVT(..., feature_id_name)`` and ``mapbox_vector_tile`` (enables client-side ``setFeatureState`` in MapLibre / Mapbox GL JS).
   - Add ``TileEnvelope`` (``ST_TileEnvelope``) GeoDjango expression (PostGIS 3.1+) and use it in the PostGIS backend with ``margin`` matching ``tile_buffer / tile_extent`` so buffered features near tile edges are included.
   - Make ``mercantile`` an optional dependency (only required by the ``[python]`` backend extra), since PostGIS 3.1+ computes tile bounds natively with ``ST_TileEnvelope``.
   - Skip redundant ``ST_Transform(..., 3857)`` in the PostGIS backend when the model geometry field is already in ``SRID=3857``.

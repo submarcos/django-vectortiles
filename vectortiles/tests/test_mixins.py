@@ -72,6 +72,10 @@ class BaseVectorLayerMixinTestCase(TestCase):
         instance = BaseVectorLayerMixin()
         self.assertIsNone(instance.get_queryset_limit())
 
+    def test_get_id_field_returns_none_by_default(self):
+        instance = BaseVectorLayerMixin()
+        self.assertIsNone(instance.get_id_field())
+
 
 class BaseVectorViewTestCase(TestCase):
     def test_get_layers_uses_explicit_layers_when_defined(self):
