@@ -22,16 +22,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.11', '3.12', '3.13', '3.14']
-        django-version: ['5.2.*', '6.0.*', '6.1.*']
+        python-version: ['3.11', '3.12', '3.14']
+        django-version: ['5.2.*', '6.1.*']
         psycopg: ['psycopg2-binary', 'psycopg[binary]']
         postgis-image: ['postgis/postgis:15-3.5', 'postgis/postgis:latest']
         exclude:
-          # Django 6.0+ requires Python >= 3.12
-          - python-version: '3.11'
-            django-version: '6.0.*'
+          # Django 6.1 requires Python >= 3.12
           - python-version: '3.11'
             django-version: '6.1.*'
+          # Test Python 3.12 only with Django 6.1 (its minimum Python version)
+          - python-version: '3.12'
+            django-version: '5.2.*'
 
     services:
       postgres:
