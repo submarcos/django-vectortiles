@@ -5,6 +5,12 @@ Changelog
 Unreleased
 ----------
 
+**Quality & Packaging**
+
+  - Add Python 3.11+ type annotations across ``vectortiles`` and ship the PEP 561 ``py.typed`` marker.
+  - Modernize ``pyproject.toml`` (replace ``flake8``/``isort``/``black`` with ``ruff``, add ``[project.urls]``, include ``LICENSE`` and ``py.typed`` in sdist).
+  - Enforce 100% test coverage (``--fail-under=100``) in CI.
+
 **Documentation**
 
   - Fix outdated v0.x examples in ``docs/usage.rst`` (dynamic related model view, DRF ``MVTAPIView`` / ``ModelViewSet``, MapLibre GL JS v5).
