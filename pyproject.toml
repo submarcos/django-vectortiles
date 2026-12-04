@@ -6,16 +6,21 @@ build-backend = "hatchling.build"
 path = "vectortiles/_version.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["vectortiles",]
+packages = ["vectortiles"]
 exclude = [
     "test_vectortiles/",
     "**/tests",
 ]
+
 [tool.hatch.build.targets.sdist]
-packages = ["vectortiles",]
+include = [
+    "/*.md",
+    "/vectortiles/**/*.md",
+    "/vectortiles/**/*.py",
+]
 exclude = [
-    "/vectortiles/tests",
     "/test_vectortiles",
+    "/vectortiles/tests",
 ]
 
 [project]
