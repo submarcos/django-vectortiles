@@ -6,7 +6,7 @@
 # Generate MapBox VectorTiles from GeoDjango models
 ![image](https://github.com/user-attachments/assets/46d5b475-c5c1-48b2-959d-9689968fdfef)
 
-## Directly with PostgreSQL/PostGIS 2.4+ or python native mapbox_vector_tile
+## Directly with PostgreSQL/PostGIS 3.1+ or python native mapbox_vector_tile
 
 ## [Read full documentation](https://django-vectortiles.readthedocs.io/)
 
@@ -28,7 +28,7 @@ pip install psycopg  # or psycopg2
 ```bash
 pip install django-vectortiles[python]
 ```
-* This will include mapbox_vector_tiles package and its dependencies
+* This will include `mapbox_vector_tile` package and its dependencies
 * Set ```VECTOR_TILES_BACKEND="vectortiles.backends.python"``` in your project settings.
 
 ```python
@@ -118,7 +118,7 @@ class CityCentroidVectorLayer(VectorLayer):
         area=Area("geom"), # compute the city area
     )  
     geom_field = "centroid"  # use the centroid field as geometry feature
-    id = "city_centroïds"
+    id = "city_centroids"
     tile_fields = ('name', 'city_code', 'area', 'population')  # add area and population properties in each tile feature
     min_zoom = 7  # let's show city name at zoom 7
 
@@ -145,7 +145,7 @@ urlpatterns = [
 ]
 ```
 
-Now, any tile requested at http://you_url/tiles/{z}/{x}/{y} that intersects a city will return a vector tile with two layers, `cities` with border geometries and `city_code` property, and `city_centroïds` with center geometry and `city_name` property.
+Now, any tile requested at `http://your-domain/cities/{z}/{x}/{y}` that intersects a city will return a vector tile with two layers: `cities` with border geometries and `city_code` / `name` properties, and `city_centroids` with center geometry and `name`, `city_code`, `area`, `population` properties.
 ![image](https://github.com/user-attachments/assets/d472639a-db4c-40aa-984a-c68a8e841283)
 
-[Read full documentation](https://django-vectortiles.readthedocs.io/) for examples, as multiple layers, cache policy, mapblibre integration, etc.
+[Read full documentation](https://django-vectortiles.readthedocs.io/) for examples such as multiple layers, cache policy, MapLibre integration, etc.

@@ -2,6 +2,16 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+**Documentation**
+
+  - Fix outdated v0.x examples in ``docs/usage.rst`` (dynamic related model view, DRF ``MVTAPIView`` / ``ModelViewSet``, MapLibre GL JS v5).
+  - Complete the ``Cache policy`` section and add ``Settings`` and ``API Reference`` documentation pages.
+  - Update requirements and typos across ``README.md``, ``docs/installation.rst``, and ``docs/development.rst``.
+
+
 1.0.2        (2025-07-09)
 -------------------------
 

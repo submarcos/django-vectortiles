@@ -172,3 +172,10 @@ class VectorTileDRFTestCase(VectorTileBaseTest):
     def test_mvt_renderer_returns_raw_bytes(self):
         renderer = MVTRenderer()
         self.assertEqual(renderer.render(b"raw-mvt-bytes"), b"raw-mvt-bytes")
+
+    def test_mvt_viewset_tile_action_returns_valid_tile(self):
+        response = self.client.get(reverse("feature-drf-viewset-tile", args=(0, 0, 0)))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/vnd.mapbox-vector-tile")
+        decoded = mapbox_vector_tile.decode(response.content)
+        self.assertEqual(len(decoded["features"]["features"]), 2)
