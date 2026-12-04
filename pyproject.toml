@@ -35,7 +35,6 @@ maintainers = [
 ]
 dependencies = [
     "django>=5.2",
-    "mercantile",
 ]
 requires-python = ">=3.11"
 classifiers = [
@@ -68,6 +67,7 @@ dev = [
     "coverage",
     "djangorestframework",
     "mapbox_vector_tile",
+    "mercantile",
     "psycopg2-binary",
     "django-debug-toolbar",
     "sphinx-rtd-theme"
@@ -80,10 +80,12 @@ test = [
     "coverage",
     "djangorestframework",
     "psycopg2-binary",
-    "mapbox_vector_tile"
+    "mapbox_vector_tile",
+    "mercantile",
 ]
 python = [
-    "mapbox_vector_tile"
+    "mapbox_vector_tile",
+    "mercantile",
 ]
 
 [tool.coverage.run]
