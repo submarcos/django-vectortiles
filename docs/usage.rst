@@ -35,6 +35,10 @@ Start by creating vector layers for your data...
         min_zoom = 10 # minimum zoom level to include layer. Take care of this, as it could be a performance issue. Try to not embed data that will no be shown in your style definition.
         # all attributes available in vector layer definition can be defined
 
+.. note::
+
+    With the PostGIS backend (PostGIS 3.1+), ``ST_TileEnvelope`` is used with a ``margin`` matching ``tile_buffer / tile_extent`` so features located in the buffer zone near tile edges are preserved. If your geometry column is already stored in ``SRID=3857``, ``ST_Transform`` is automatically skipped for better performance. You can also override ``mvt_geom_name`` on your PostGIS ``VectorLayer`` if your model already defines a field named ``geom_prepared``.
+
 
 Well, your vector layer is ready. The next step is to create a tile class and a view to serve it.
 
@@ -126,11 +130,25 @@ TileJSON and tile views share some data, as vector layers definitions. So we nee
     urlpatterns = [
         ...
         views.CityAndStateTileView.get_url(),  # serve tiles at /city-and-states/<int:z>/<int:x>/<int:y>
-        views.CityAndStateTileJSON.get_urls(tiles_urls=views.CityAndStateTileView.get_url()),  # serve tilejson at /city-and-states/tiles.json
+        views.CityAndStateTileJSON.get_url(),  # serve tilejson at /city-and-states/tiles.json
+        # views.CityAndStateTileJSON.get_url(url_name="city-tilejson")
+        # views.CityAndStateTileJSON.get_url(prefix="custom", tile_url=views.CityAndStateTileView.get_url())
         ...
     ]
 
 Now you can use your tiles with a map library like MapLibre or Mapbox GL JS, directly with the provided TileJSON.
+
+.. note::
+
+    By default, ``TileJSONView.get_url()`` uses a relative tile URL (``{z}/{x}/{y}``), resolved against the TileJSON endpoint URL. When ``MVTView`` and ``TileJSONView`` share the same URL prefix (including any parent ``include()`` prefix), the tile URLs in the TileJSON response are computed automatically without passing any extra parameter.
+
+    If your tile view is mounted under a different prefix or uses a custom URL pattern, you can either:
+
+    * pass ``tile_url`` to ``get_url()`` (as a string such as ``"/tiles/{z}/{x}/{y}"``, or as a ``URLPattern`` returned by ``YourTileView.get_url()``),
+    * set the ``tile_url`` attribute on your ``TileJSONView`` subclass, or
+    * override ``get_tile_url()`` (for instance using Django's ``reverse()`` when the tile view is mounted under a different ``include()`` prefix).
+
+    You can also customize the TileJSON endpoint with ``prefix``, ``url_name``, and ``filename`` (defaults to ``tiles.json``).
 
 .. warning::
 

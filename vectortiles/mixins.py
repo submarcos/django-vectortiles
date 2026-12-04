@@ -1,6 +1,7 @@
-from urllib.parse import unquote, urljoin
+import re
+from urllib.parse import unquote, urljoin, urlsplit
 
-from django.urls import path
+from django.urls import URLPattern, path
 
 from vectortiles import settings as app_settings
 
@@ -44,6 +45,8 @@ class BaseTileJSONView(BaseVectorView):
     center = None
     scheme = "xyz"
     version = "1.0.0"
+    tile_url = None
+    tilejson_filename = "tiles.json"
 
     def validate_zoom(self, min_zoom=None, max_zoom=None):
         """Validate min_zoom and max_zoom bounds according to TileJSON 3.0.0."""
@@ -128,14 +131,47 @@ class BaseTileJSONView(BaseVectorView):
     def get_version(self):
         return self.version
 
+    def get_tile_url(self):
+        return self.tile_url
+
     def get_tile_urls(self, tile_url):
         if app_settings.VECTOR_TILES_URLS:
+            tile_path = (
+                urlsplit(self.request.build_absolute_uri(tile_url)).path
+                if getattr(self, "request", None) is not None
+                else tile_url
+            )
             return [
-                unquote(urljoin(hostname, tile_url))
+                unquote(urljoin(hostname, tile_path))
                 for hostname in app_settings.VECTOR_TILES_URLS
             ]
-        else:
-            return [unquote(self.request.build_absolute_uri(tile_url))]
+        return [unquote(self.request.build_absolute_uri(tile_url))]
+
+    @classmethod
+    def get_default_tilejson_filename(cls):
+        return cls.tilejson_filename
+
+    @classmethod
+    def get_url(cls, prefix=None, tile_url=None, url_name=None, filename=None):
+        """Generate URL to serve TileJSON"""
+        prefix = prefix or cls.get_default_prefix_tiles_url()
+        filename = filename or cls.get_default_tilejson_filename()
+
+        initkwargs = {}
+        if tile_url is not None:
+            if isinstance(tile_url, URLPattern):
+                route = re.sub(r"<(?:\w+:)?(\w+)>", r"{\1}", str(tile_url.pattern))
+                initkwargs["tile_url"] = f"/{route.lstrip('/')}"
+            else:
+                initkwargs["tile_url"] = tile_url
+        elif cls.tile_url is None:
+            initkwargs["tile_url"] = BaseVectorTileView.get_default_url_pattern()
+
+        return path(
+            f"{prefix}/{filename}",
+            cls.as_view(**initkwargs),
+            name=url_name,
+        )
 
     def get_tilejson(self, tile_url, version="3.0.0"):
         # https://github.com/mapbox/tilejson-spec/tree/master/3.0.0
