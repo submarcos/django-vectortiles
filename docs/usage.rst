@@ -35,6 +35,10 @@ Start by creating vector layers for your data...
         min_zoom = 10 # minimum zoom level to include layer. Take care of this, as it could be a performance issue. Try to not embed data that will no be shown in your style definition.
         # all attributes available in vector layer definition can be defined
 
+.. note::
+
+    With the PostGIS backend (PostGIS 3.1+), ``ST_TileEnvelope`` is used with a ``margin`` matching ``tile_buffer / tile_extent`` so features located in the buffer zone near tile edges are preserved. If your geometry column is already stored in ``SRID=3857``, ``ST_Transform`` is automatically skipped for better performance. You can also override ``mvt_geom_name`` on your PostGIS ``VectorLayer`` if your model already defines a field named ``geom_prepared``.
+
 
 Well, your vector layer is ready. The next step is to create a tile class and a view to serve it.
 

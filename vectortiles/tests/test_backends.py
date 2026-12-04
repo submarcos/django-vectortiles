@@ -1,4 +1,7 @@
+from unittest.mock import MagicMock, patch
+
 import mapbox_vector_tile
+from django.contrib.gis.db.models.functions import Centroid
 from django.test import TestCase
 
 from test_vectortiles.test_app.models import Feature, Layer
@@ -65,6 +68,79 @@ class PostGISVectorLayerTestCase(BackendVectorLayerBaseTest):
         self.assertEqual(
             decoded["features"]["features"][0]["properties"], {"name": "feat1"}
         )
+
+    def test_includes_features_in_tile_buffer_margin(self):
+        # Tile (x=0, y=0, z=1) covers lon [-180, 0], lat [0, 85.05].
+        # Point at lon=5, lat=10 is outside the tile, inside a 256/4096 buffer (~11.25 deg).
+        Feature.objects.create(
+            name="in_buffer",
+            geom="POINT(5 10)",
+            layer=self.layer,
+            date="2020-09-09",
+        )
+
+        class BufferPostGISLayer(PostGISVectorLayer):
+            queryset = Feature.objects.filter(name="in_buffer")
+            id = "features"
+            tile_fields = ("name",)
+
+        no_buffer = BufferPostGISLayer()
+        no_buffer.tile_buffer = 0
+        self.assertEqual(no_buffer.get_tile(0, 0, 1), b"")
+
+        with_buffer = BufferPostGISLayer()
+        with_buffer.tile_buffer = 256
+        decoded = mapbox_vector_tile.decode(with_buffer.get_tile(0, 0, 1))
+        self.assertEqual(
+            [f["properties"]["name"] for f in decoded["features"]["features"]],
+            ["in_buffer"],
+        )
+
+    def test_skips_st_transform_when_geom_field_is_already_srid_3857(self):
+        class SRID3857Layer(PostGISVectorLayer):
+            model = Feature
+            id = "features"
+            mvt_geom_name = "_mvt_geom"
+
+            def get_geom_srid(self, queryset):
+                return 3857
+
+        mock_cursor = MagicMock()
+        mock_cursor.fetchone.return_value = (b"raw-mvt",)
+        mock_conn = MagicMock()
+        mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+
+        with patch("vectortiles.backends.postgis.connections", {"default": mock_conn}):
+            tile = SRID3857Layer().get_tile(0, 0, 0)
+
+        self.assertEqual(tile, b"raw-mvt")
+        executed_sql = mock_cursor.execute.call_args.args[0]
+        executed_params = mock_cursor.execute.call_args.kwargs["params"]
+        mvt_geom_clause = executed_sql.split("ST_ASMVTGEOM(")[1].split(" FROM ")[0]
+        self.assertNotIn("ST_Transform(", mvt_geom_clause)
+        self.assertEqual(executed_params[2], "_mvt_geom")
+
+    def test_annotated_geom_field_falls_back_to_transform(self):
+        class CentroidPostGISLayer(PostGISVectorLayer):
+            queryset = Feature.objects.annotate(centroid=Centroid("geom"))
+            geom_field = "centroid"
+            id = "centroids"
+            tile_fields = ("name",)
+
+        tile = CentroidPostGISLayer().get_tile(0, 0, 0)
+        decoded = mapbox_vector_tile.decode(tile)
+        self.assertEqual(len(decoded["centroids"]["features"]), 2)
+
+    def test_postgis_backend_does_not_require_mercantile(self):
+        class SimplePostGISLayer(PostGISVectorLayer):
+            model = Feature
+            id = "features"
+            tile_fields = ("name",)
+
+        with patch.dict("sys.modules", {"mercantile": None}):
+            tile = SimplePostGISLayer().get_tile(0, 0, 0)
+        decoded = mapbox_vector_tile.decode(tile)
+        self.assertEqual(len(decoded["features"]["features"]), 2)
 
 
 class PythonVectorLayerTestCase(BackendVectorLayerBaseTest):
