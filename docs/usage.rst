@@ -278,7 +278,7 @@ When a tile view depends on URL parameters (for example, serving features belong
 Django REST Framework
 *********************
 
-django-vectortiles provides ``MVTAPIView`` and ``MVTRenderer`` for Django REST Framework integration:
+django-vectortiles provides ``MVTAPIView``, ``TileJSONAPIView``, and ``MVTRenderer`` for Django REST Framework integration:
 
 .. code-block:: python
 

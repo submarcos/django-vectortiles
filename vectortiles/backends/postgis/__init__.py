@@ -20,7 +20,7 @@ class VectorLayer(BaseVectorLayerMixin):
 
     def get_geom_srid(self, queryset):
         try:
-            field = queryset.model._meta.get_field(self.geom_field)
+            field = queryset.model._meta.get_field(self.get_geom_field())
         except FieldDoesNotExist:
             return None
         return getattr(field, "srid", None)
@@ -30,8 +30,12 @@ class VectorLayer(BaseVectorLayerMixin):
         if not self.check_in_zoom_levels(z):
             return None
         features = self.get_vector_tile_queryset(z, x, y)
+        geom_field = self.get_geom_field()
+        tile_extent = self.get_tile_extent()
+        tile_buffer = self.get_tile_buffer()
+        clip_geom = self.get_clip_geom()
         # filter features intersecting tile envelope (including buffer margin)
-        margin = self.tile_buffer / self.tile_extent if self.tile_buffer else None
+        margin = tile_buffer / tile_extent if tile_buffer else None
         spatial_lookup = self.get_spatial_lookup()
         filters = {
             f"{self.get_filter_geom_field()}__{spatial_lookup}": TileEnvelope(
@@ -41,9 +45,9 @@ class VectorLayer(BaseVectorLayerMixin):
         features = features.filter(**filters)
         # avoid redundant ST_Transform when geometry is already stored in SRID 3857
         geom_expr = (
-            F(self.geom_field)
+            F(geom_field)
             if self.get_geom_srid(features) == 3857
-            else Transform(self.geom_field, 3857)
+            else Transform(geom_field, 3857)
         )
         simplify_tolerance = self.get_simplify_tolerance(z)
         if simplify_tolerance:
@@ -54,9 +58,9 @@ class VectorLayer(BaseVectorLayerMixin):
                 self.mvt_geom_name: AsMVTGeom(
                     geom_expr,
                     TileEnvelope(z, x, y),
-                    self.tile_extent,
-                    self.tile_buffer,
-                    self.clip_geom,
+                    tile_extent,
+                    tile_buffer,
+                    clip_geom,
                 )
             }
         )
@@ -77,7 +81,7 @@ class VectorLayer(BaseVectorLayerMixin):
         features = features.values(*fields)
         # generate MVT
         sql, params = features.query.get_compiler(using=features.db).as_sql()
-        mvt_args = [self.get_id(), self.tile_extent, self.mvt_geom_name]
+        mvt_args = [self.get_id(), tile_extent, self.mvt_geom_name]
         if id_field:
             mvt_sql = (
                 f"SELECT ST_ASMVT(subquery.*, %s, %s, %s, %s) FROM ({sql}) as subquery"

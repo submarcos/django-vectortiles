@@ -1,3 +1,9 @@
+from django.core.exceptions import FieldDoesNotExist, ImproperlyConfigured
+from django.db import models
+
+_NUMERIC_FIELDS = (models.IntegerField, models.FloatField, models.DecimalField)
+
+
 class BaseVectorLayerMixin:
     """
     Base Mixin to handle vector tile generation
@@ -33,6 +39,10 @@ class BaseVectorLayerMixin:
     )
     clip_geom = True  # geometry clipped in tile
 
+    def __init__(self, **kwargs):
+        for key, value in kwargs.items():
+            setattr(self, key, value)
+
     def check_in_zoom_levels(self, z):
         return self.get_min_zoom() <= z <= self.get_max_zoom()
 
@@ -48,8 +58,44 @@ class BaseVectorLayerMixin:
     def get_max_zoom(self):
         return self.max_zoom
 
+    def get_geom_field(self):
+        return self.geom_field
+
+    def get_tile_extent(self):
+        return self.tile_extent
+
+    def get_tile_buffer(self):
+        return self.tile_buffer
+
+    def get_clip_geom(self):
+        return self.clip_geom
+
+    def _infer_field_type(self, model, field_name):
+        try:
+            field = model._meta.get_field(field_name)
+        except FieldDoesNotExist:
+            return "String"
+        if isinstance(field, models.BooleanField):
+            return "Boolean"
+        if isinstance(field, _NUMERIC_FIELDS):
+            return "Number"
+        return "String"
+
     def get_layer_fields(self):
-        return self.layer_fields or {}
+        if self.layer_fields is not None:
+            return self.layer_fields
+        tile_fields = self.get_tile_fields()
+        if not tile_fields:
+            return {}
+        model = self.model or (
+            self.queryset.model if self.queryset is not None else None
+        )
+        if model is None:
+            return {field_name: "String" for field_name in tile_fields}
+        return {
+            field_name: self._infer_field_type(model, field_name)
+            for field_name in tile_fields
+        }
 
     def get_tile_fields(self):
         return self.tile_fields or ()
@@ -58,16 +104,16 @@ class BaseVectorLayerMixin:
         return self.id_field
 
     def get_filter_geom_field(self):
-        return self.filter_geom_field or self.geom_field
+        return self.filter_geom_field or self.get_geom_field()
 
     def get_spatial_lookup(self):
         if self.spatial_lookup is not None:
             return self.spatial_lookup
-        return "bboverlaps" if self.clip_geom else "intersects"
+        return "bboverlaps" if self.get_clip_geom() else "intersects"
 
     def get_tile_resolution(self, z):
         """Return WebMercator ground resolution (meters per tile grid unit) at zoom z."""
-        return 40075016.68557849 / (self.tile_extent * (1 << z))
+        return 40075016.68557849 / (self.get_tile_extent() * (1 << z))
 
     def get_simplify_tolerance(self, z):
         """Return simplification tolerance in WebMercator meters at zoom z, or None."""
@@ -105,8 +151,15 @@ class BaseVectorLayerMixin:
 
     def get_queryset(self, *args, **kwargs):
         if self.queryset is not None:
-            return self.queryset
-        return self.model.objects.all()
+            return self.queryset.all()
+        if self.model is not None:
+            return self.model.objects.all()
+        msg = (
+            f"{self.__class__.__name__} is missing a QuerySet. Define "
+            f"{self.__class__.__name__}.model, {self.__class__.__name__}.queryset, "
+            f"or override {self.__class__.__name__}.get_queryset()."
+        )
+        raise ImproperlyConfigured(msg)
 
     def get_vector_tile_queryset(self, *args, **kwargs):
         """Get feature queryset in tile dynamically"""

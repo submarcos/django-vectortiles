@@ -1,8 +1,13 @@
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from vectortiles.mixins import BaseVectorTileView
+from vectortiles.mixins import BaseTileJSONView, BaseVectorTileView
 from vectortiles.rest_framework.renderers import MVTRenderer
+
+
+class TileJSONAPIView(BaseTileJSONView, APIView):
+    def get(self, request, *args, **kwargs):
+        return Response(self.get_tilejson(self.get_tile_url()))
 
 
 class MVTAPIView(BaseVectorTileView, APIView):

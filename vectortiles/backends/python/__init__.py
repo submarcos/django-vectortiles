@@ -13,10 +13,14 @@ class VectorLayer(BaseVectorLayerMixin):
             return b""
 
         features = self.get_vector_tile_queryset(z, x, y)
+        geom_field = self.get_geom_field()
+        tile_extent = self.get_tile_extent()
+        tile_buffer = self.get_tile_buffer()
+        clip_geom = self.get_clip_geom()
 
         # get tile coordinates from x, y and z
         west, south, east, north = self.get_bounds(x, y, z)
-        buffer_size = (east - west) * (self.tile_buffer / self.tile_extent)
+        buffer_size = (east - west) * (tile_buffer / tile_extent)
         clip_bbox = Polygon.from_bbox(
             (
                 max(-WEBMERCATOR_MAX, west - buffer_size),
@@ -27,7 +31,7 @@ class VectorLayer(BaseVectorLayerMixin):
         )
         clip_bbox.srid = 3857
 
-        filters = {f"{self.geom_field}__intersects": clip_bbox}
+        filters = {f"{geom_field}__intersects": clip_bbox}
         features = features.filter(**filters)
         # limit feature number if limit provided
         limit = self.get_queryset_limit()
@@ -35,9 +39,9 @@ class VectorLayer(BaseVectorLayerMixin):
             features = features[:limit]
         features = features.annotate(
             clipped=(
-                Intersection(Transform(self.geom_field, 3857), clip_bbox)
-                if self.clip_geom
-                else Transform(self.geom_field, 3857)
+                Intersection(Transform(geom_field, 3857), clip_bbox)
+                if clip_geom
+                else Transform(geom_field, 3857)
             )
         )
         id_field = self.get_id_field()
@@ -63,7 +67,7 @@ class VectorLayer(BaseVectorLayerMixin):
                     tile,
                     default_options={
                         "quantize_bounds": (west, south, east, north),
-                        "extents": self.tile_extent,
+                        "extents": tile_extent,
                     },
                 )
                 or b""

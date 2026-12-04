@@ -26,4 +26,6 @@ class MVTView(BaseVectorTileView, View):
         :rtype HTTPResponse
         """
         content, status = self.get_content_status(int(z), int(x), int(y))
-        return HttpResponse(content, content_type=self.content_type, status=status)
+        return HttpResponse(
+            content, content_type=self.get_content_type(), status=status
+        )
