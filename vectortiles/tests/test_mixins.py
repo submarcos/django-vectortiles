@@ -1,7 +1,22 @@
-from django.test import TestCase
+from unittest.mock import patch
+
+from django.test import RequestFactory, TestCase
 
 from test_vectortiles.test_app.models import Feature
 from vectortiles.backends import BaseVectorLayerMixin
+from vectortiles.mixins import BaseTileJSONView, BaseVectorTileView, BaseVectorView
+
+
+class DummyLayer(BaseVectorLayerMixin):
+    id = "dummy"
+    min_zoom = 2
+    max_zoom = 14
+
+    def __init__(self, tile_bytes=b"tile-data"):
+        self.tile_bytes = tile_bytes
+
+    def get_tile(self, x, y, z):
+        return self.tile_bytes
 
 
 class BaseVectorLayerMixinTestCase(TestCase):
@@ -17,6 +32,17 @@ class BaseVectorLayerMixinTestCase(TestCase):
     def test_get_layer_fields_return_fields_by_default(self):
         instance = BaseVectorLayerMixin()
         self.assertEqual(instance.get_layer_fields(), {})
+
+    def test_get_tile_fields_returns_empty_tuple_by_default(self):
+        instance = BaseVectorLayerMixin()
+        self.assertEqual(instance.get_tile_fields(), ())
+
+    def test_check_in_zoom_levels(self):
+        layer = DummyLayer()
+        self.assertFalse(layer.check_in_zoom_levels(1))
+        self.assertTrue(layer.check_in_zoom_levels(2))
+        self.assertTrue(layer.check_in_zoom_levels(14))
+        self.assertFalse(layer.check_in_zoom_levels(15))
 
     def test_tilejson_vector_layer(self):
         instance = BaseVectorLayerMixin()
@@ -35,3 +61,138 @@ class BaseVectorLayerMixinTestCase(TestCase):
         instance = BaseVectorLayerMixin()
         instance.queryset = Feature.objects.all()
         self.assertEqual(instance.get_queryset(), instance.queryset)
+
+    def test_get_queryset_falls_back_to_model_objects(self):
+        instance = BaseVectorLayerMixin()
+        instance.model = Feature
+        self.assertEqual(list(instance.get_queryset()), [])
+
+    def test_get_queryset_limit_returns_none_by_default(self):
+        instance = BaseVectorLayerMixin()
+        self.assertIsNone(instance.get_queryset_limit())
+
+
+class BaseVectorViewTestCase(TestCase):
+    def test_get_layers_uses_explicit_layers_when_defined(self):
+        layer = DummyLayer()
+
+        class ExplicitLayersView(BaseVectorView):
+            layers = [layer]
+
+        view = ExplicitLayersView()
+        self.assertEqual(view.get_layers(), [layer])
+
+    def test_get_layers_instantiates_layer_classes_with_kwargs(self):
+        class KwargsView(BaseVectorView):
+            layer_classes = [DummyLayer]
+
+            def get_layer_class_kwargs(self):
+                return {"tile_bytes": b"custom"}
+
+        layers = KwargsView().get_layers()
+        self.assertEqual(len(layers), 1)
+        self.assertEqual(layers[0].get_tile(0, 0, 0), b"custom")
+
+
+class BaseTileJSONViewTestCase(TestCase):
+    def test_raises_when_min_zoom_greater_than_max_zoom(self):
+        class InvalidZoomView(BaseTileJSONView):
+            min_zoom = 10
+            max_zoom = 5
+
+        with self.assertRaisesRegex(
+            ValueError, "min_zoom must be lower than equal than max_zoom"
+        ):
+            InvalidZoomView()
+
+    def test_raises_when_min_zoom_out_of_range(self):
+        class NegativeMinZoomView(BaseTileJSONView):
+            min_zoom = -1
+            max_zoom = 10
+
+        with self.assertRaisesRegex(ValueError, "min_zoom should be in range 0 - 30"):
+            NegativeMinZoomView()
+
+    def test_raises_when_max_zoom_out_of_range(self):
+        class OverflowMaxZoomView(BaseTileJSONView):
+            min_zoom = 0
+            max_zoom = 31
+
+        with self.assertRaisesRegex(ValueError, "max_zoom should be in range 0 - 30"):
+            OverflowMaxZoomView()
+
+    def test_zoom_bounds_inherited_from_layers(self):
+        class LayerA(DummyLayer):
+            min_zoom = 3
+            max_zoom = 15
+
+        class LayerB(DummyLayer):
+            min_zoom = 5
+            max_zoom = 12
+
+        class LayeredTileJSONView(BaseTileJSONView):
+            layer_classes = [LayerA, LayerB]
+
+        view = LayeredTileJSONView()
+        self.assertEqual(view.get_min_zoom(), 3)
+        self.assertEqual(view.get_max_zoom(), 12)
+
+    def test_zoom_bounds_clamped_with_explicit_view_zooms(self):
+        class ClampedTileJSONView(BaseTileJSONView):
+            layer_classes = [DummyLayer]  # min_zoom=2, max_zoom=14
+            min_zoom = 4
+            max_zoom = 10
+
+        view = ClampedTileJSONView()
+        self.assertEqual(view.get_min_zoom(), 4)
+        self.assertEqual(view.get_max_zoom(), 10)
+
+    def test_explicit_zoom_bounds_without_layers(self):
+        class ExplicitZoomTileJSONView(BaseTileJSONView):
+            min_zoom = 1
+            max_zoom = 18
+
+        view = ExplicitZoomTileJSONView()
+        self.assertEqual(view.get_min_zoom(), 1)
+        self.assertEqual(view.get_max_zoom(), 18)
+
+    def test_get_tile_urls_uses_configured_vector_tiles_urls(self):
+        view = BaseTileJSONView()
+        with patch(
+            "vectortiles.mixins.app_settings.VECTOR_TILES_URLS",
+            ["https://tiles1.example.com/", "https://tiles2.example.com/"],
+        ):
+            urls = view.get_tile_urls("/features/{z}/{x}/{y}")
+
+        self.assertEqual(
+            urls,
+            [
+                "https://tiles1.example.com/features/{z}/{x}/{y}",
+                "https://tiles2.example.com/features/{z}/{x}/{y}",
+            ],
+        )
+
+    def test_get_tile_urls_falls_back_to_request_host(self):
+        view = BaseTileJSONView()
+        view.request = RequestFactory().get("/tilejson")
+        urls = view.get_tile_urls("/features/{z}/{x}/{y}")
+        self.assertEqual(urls, ["http://testserver/features/{z}/{x}/{y}"])
+
+
+class BaseVectorTileViewTestCase(TestCase):
+    def test_get_layer_tiles_raises_when_no_layers_defined(self):
+        view = BaseVectorTileView()
+        with self.assertRaisesRegex(Exception, "No layers defined"):
+            view.get_layer_tiles(0, 0, 0)
+
+    def test_get_content_status_returns_204_when_tile_is_empty(self):
+        class EmptyTileView(BaseVectorTileView):
+            layers = [DummyLayer(tile_bytes=b"")]
+
+        content, status = EmptyTileView().get_content_status(0, 0, 0)
+        self.assertEqual(content, b"")
+        self.assertEqual(status, 204)
+
+    def test_get_base_url_returns_none_by_default(self):
+        view = BaseVectorTileView()
+        self.assertIsNone(view.get_base_url())

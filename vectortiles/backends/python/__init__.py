@@ -3,7 +3,6 @@ import math
 import mapbox_vector_tile
 from django.contrib.gis.db.models.functions import Intersection, Transform
 from django.contrib.gis.geos import Polygon
-from django.db.models import F
 
 from vectortiles.backends import BaseVectorLayerMixin
 
@@ -38,7 +37,7 @@ class VectorLayer(BaseVectorLayerMixin):
                     bbox.buffer(self.pixel_length(z, self.tile_buffer)),
                 )
                 if self.clip_geom
-                else F("geom")
+                else Transform(self.geom_field, 3857)
             )
         )
         if features:
@@ -46,11 +45,9 @@ class VectorLayer(BaseVectorLayerMixin):
                 "name": self.get_id(),
                 "features": [
                     {
-                        "geometry": feature.clipped.wkb.tobytes(),
+                        "geometry": bytes(feature.clipped.wkb),
                         "properties": {
-                            key: getattr(feature, key)
-                            for key in self.tile_fields
-                            if self.tile_fields
+                            key: getattr(feature, key) for key in self.get_tile_fields()
                         },
                     }
                     for feature in features

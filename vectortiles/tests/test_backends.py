@@ -1,0 +1,130 @@
+import mapbox_vector_tile
+from django.test import TestCase
+
+from test_vectortiles.test_app.models import Feature, Layer
+from vectortiles.backends.postgis import VectorLayer as PostGISVectorLayer
+from vectortiles.backends.python import VectorLayer as PythonVectorLayer
+
+
+class BackendVectorLayerBaseTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.layer = Layer.objects.create(name="features")
+        Feature.objects.create(
+            name="feat1", geom="POINT(0 0)", layer=cls.layer, date="2020-07-07"
+        )
+        Feature.objects.create(
+            name="feat2",
+            geom="LINESTRING(0 0, 1 1)",
+            layer=cls.layer,
+            date="2020-08-08",
+        )
+
+
+class PostGISVectorLayerTestCase(BackendVectorLayerBaseTest):
+    def test_returns_empty_bytes_when_zoom_out_of_range(self):
+        class RestrictedZoomLayer(PostGISVectorLayer):
+            model = Feature
+            id = "features"
+            min_zoom = 5
+            max_zoom = 10
+
+        layer = RestrictedZoomLayer()
+        self.assertEqual(layer.get_tile(0, 0, 0), b"")
+        self.assertEqual(layer.get_tile(0, 0, 11), b"")
+
+    def test_returns_empty_bytes_when_no_features_intersect(self):
+        class SimplePostGISLayer(PostGISVectorLayer):
+            model = Feature
+            id = "features"
+
+        self.assertEqual(SimplePostGISLayer().get_tile(0, 0, 10), b"")
+
+    def test_generates_tile_without_tile_fields_or_limit(self):
+        class MinimalPostGISLayer(PostGISVectorLayer):
+            model = Feature
+            id = "features"
+            tile_fields = None
+            queryset_limit = None
+
+        tile = MinimalPostGISLayer().get_tile(0, 0, 0)
+        decoded = mapbox_vector_tile.decode(tile)
+        self.assertEqual(len(decoded["features"]["features"]), 2)
+        self.assertEqual(decoded["features"]["features"][0]["properties"], {})
+
+    def test_respects_queryset_limit(self):
+        class LimitedPostGISLayer(PostGISVectorLayer):
+            model = Feature
+            id = "features"
+            tile_fields = ("name",)
+            queryset_limit = 1
+
+        tile = LimitedPostGISLayer().get_tile(0, 0, 0)
+        decoded = mapbox_vector_tile.decode(tile)
+        self.assertEqual(len(decoded["features"]["features"]), 1)
+        self.assertEqual(
+            decoded["features"]["features"][0]["properties"], {"name": "feat1"}
+        )
+
+
+class PythonVectorLayerTestCase(BackendVectorLayerBaseTest):
+    def test_generates_clipped_tile_with_tile_fields(self):
+        class ClippedPythonLayer(PythonVectorLayer):
+            model = Feature
+            id = "features"
+            tile_fields = ("name",)
+            clip_geom = True
+
+        tile = ClippedPythonLayer().get_tile(0, 0, 0)
+        decoded = mapbox_vector_tile.decode(tile)
+        self.assertEqual(len(decoded["features"]["features"]), 2)
+        self.assertEqual(
+            decoded["features"]["features"][0]["properties"], {"name": "feat1"}
+        )
+        self.assertEqual(
+            decoded["features"]["features"][1]["properties"], {"name": "feat2"}
+        )
+
+    def test_generates_unclipped_tile_without_tile_fields(self):
+        class UnclippedPythonLayer(PythonVectorLayer):
+            model = Feature
+            id = "features"
+            tile_fields = None
+            clip_geom = False
+
+        tile = UnclippedPythonLayer().get_tile(0, 0, 0)
+        decoded = mapbox_vector_tile.decode(tile)
+        self.assertEqual(len(decoded["features"]["features"]), 2)
+        self.assertEqual(decoded["features"]["features"][0]["properties"], {})
+
+    def test_respects_queryset_limit(self):
+        class LimitedPythonLayer(PythonVectorLayer):
+            model = Feature
+            id = "features"
+            tile_fields = ("name",)
+            queryset_limit = 1
+
+        tile = LimitedPythonLayer().get_tile(0, 0, 0)
+        decoded = mapbox_vector_tile.decode(tile)
+        self.assertEqual(len(decoded["features"]["features"]), 1)
+        self.assertEqual(
+            decoded["features"]["features"][0]["properties"], {"name": "feat1"}
+        )
+
+    def test_returns_empty_bytes_when_zoom_out_of_range(self):
+        class RestrictedZoomPythonLayer(PythonVectorLayer):
+            model = Feature
+            id = "features"
+            min_zoom = 5
+            max_zoom = 10
+
+        layer = RestrictedZoomPythonLayer()
+        self.assertEqual(layer.get_tile(0, 0, 0), b"")
+        self.assertEqual(layer.get_tile(0, 0, 11), b"")
+
+    def test_returns_empty_bytes_when_no_features_intersect(self):
+        class SimplePythonLayer(PythonVectorLayer):
+            model = Feature
+            id = "features"
+
+        self.assertEqual(SimplePythonLayer().get_tile(0, 0, 10), b"")
