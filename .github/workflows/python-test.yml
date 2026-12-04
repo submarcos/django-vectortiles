@@ -53,6 +53,7 @@ jobs:
         python-version: ${{ matrix.python-version }}
     - name: Install dependencies
       run: |
+        sudo apt-get update -qq
         sudo apt-get -yq install libproj-dev binutils gdal-bin
         python3 -m pip install --upgrade pip setuptools wheel
         pip install .[dev] -U
