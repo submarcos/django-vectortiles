@@ -19,6 +19,10 @@ jobs:
       POSTGRES_PASSWORD: ci_test
       POSTGRES_USER: ci_test
       POSTGRES_DB: ci_test
+      PYTHON: ${{ matrix.python-version }}
+      DJANGO: ${{ matrix.django-version }}
+      PSYCOPG: ${{ matrix.psycopg }}
+
     strategy:
       fail-fast: false
       matrix:
@@ -44,10 +48,7 @@ jobs:
           POSTGRES_DB: ci_test
         ports:
           - 5432:5432
-    env:
-      PYTHON: ${{ matrix.python-version }}
-      DJANGO: ${{ matrix.django-version }}
-      PSYCOPG: ${{ matrix.psycopg }}
+
     steps:
     - uses: actions/checkout@v7
     - name: Set up Python ${{ matrix.python-version }}
