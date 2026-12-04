@@ -14,6 +14,10 @@ Unreleased
   - Compile PostGIS SQL using ``features.query.get_compiler(using=features.db).as_sql()`` for multi-database compatibility.
   - Allow ``MakeEnvelope`` to accept 4 arguments (no SRID) and respect an explicit ``output_field``.
 
+**Bugfixes**
+
+  - Fix missing get_url method (#56)
+
 
 1.0.2        (2025-07-09)
 -------------------------
