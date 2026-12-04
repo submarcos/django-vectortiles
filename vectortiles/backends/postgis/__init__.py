@@ -10,6 +10,10 @@ from vectortiles.backends.postgis.functions import AsMVTGeom, TileEnvelope
 class VectorLayer(BaseVectorLayerMixin):
     mvt_geom_name = "geom_prepared"
 
+    def can_batch_tile_sql(self):
+        """Return True if this layer can be combined with other PostGIS layers in one query."""
+        return type(self).get_tile is VectorLayer.get_tile
+
     def get_geom_srid(self, queryset):
         try:
             field = queryset.model._meta.get_field(self.geom_field)
@@ -17,9 +21,10 @@ class VectorLayer(BaseVectorLayerMixin):
             return None
         return getattr(field, "srid", None)
 
-    def get_tile(self, x, y, z):
+    def get_tile_sql(self, x, y, z):
+        """Return (sql, params, db_alias) for this layer's ST_AsMVT query, or None if out of zoom."""
         if not self.check_in_zoom_levels(z):
-            return b""
+            return None
         features = self.get_vector_tile_queryset(z, x, y)
         # filter features intersecting tile envelope (including buffer margin)
         margin = self.tile_buffer / self.tile_extent if self.tile_buffer else None
@@ -68,8 +73,15 @@ class VectorLayer(BaseVectorLayerMixin):
             mvt_sql = (
                 f"SELECT ST_ASMVT(subquery.*, %s, %s, %s) FROM ({sql}) as subquery"
             )
-        with connections[features.db].cursor() as cursor:
-            cursor.execute(mvt_sql, params=[*mvt_args, *params])
+        return mvt_sql, [*mvt_args, *params], features.db
+
+    def get_tile(self, x, y, z):
+        tile_sql = self.get_tile_sql(x, y, z)
+        if tile_sql is None:
+            return b""
+        sql, params, db_alias = tile_sql
+        with connections[db_alias].cursor() as cursor:
+            cursor.execute(sql, params=params)
             row = cursor.fetchone()[0]
             # psycopg2 returns memoryview, psycopg returns bytes
             return bytes(row) if row else b""

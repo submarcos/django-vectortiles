@@ -7,6 +7,7 @@ from rest_framework.test import APIRequestFactory
 
 from test_vectortiles.test_app.models import Feature, Layer
 from test_vectortiles.test_app.views import FeatureAPIView
+from vectortiles.backends.postgis import VectorLayer as PostGISVectorLayer
 from vectortiles.rest_framework.renderers import MVTRenderer
 from vectortiles.views import MVTView, TileJSONView
 
@@ -128,6 +129,77 @@ class VectorTileTestCase(VectorTileBaseTest):
         self.assertEqual(
             str(TestView.get_url()), "<URLPattern 'testview/<int:z>/<int:x>/<int:y>'>"
         )
+
+    def test_multiple_postgis_layers_execute_in_single_sql_query(self):
+        class PointsLayer(PostGISVectorLayer):
+            queryset = Feature.objects.filter(name="feat1")
+            id = "points"
+            tile_fields = ("name",)
+
+        class LinesLayer(PostGISVectorLayer):
+            queryset = Feature.objects.filter(name="feat2")
+            id = "lines"
+            tile_fields = ("name",)
+
+        class OutOfZoomLayer(PostGISVectorLayer):
+            model = Feature
+            id = "hidden"
+            min_zoom = 10
+
+        class MultiLayerView(MVTView):
+            layer_classes = [PointsLayer, LinesLayer, OutOfZoomLayer]
+
+        with self.assertNumQueries(1):
+            content, status = MultiLayerView().get_content_status(0, 0, 0)
+
+        self.assertEqual(status, 200)
+        decoded = mapbox_vector_tile.decode(content)
+        self.assertEqual(set(decoded.keys()), {"points", "lines"})
+        self.assertEqual(
+            decoded["points"]["features"][0]["properties"], {"name": "feat1"}
+        )
+        self.assertEqual(
+            decoded["lines"]["features"][0]["properties"], {"name": "feat2"}
+        )
+
+    def test_all_postgis_layers_out_of_zoom_executes_zero_queries(self):
+        class HighZoomLayer(PostGISVectorLayer):
+            model = Feature
+            id = "high"
+            min_zoom = 10
+
+        class HighZoomView(MVTView):
+            layer_classes = [HighZoomLayer]
+
+        with self.assertNumQueries(0):
+            content, status = HighZoomView().get_content_status(0, 0, 0)
+
+        self.assertEqual(status, 204)
+        self.assertEqual(content, b"")
+
+    def test_mixed_batched_and_custom_get_tile_layers(self):
+        class PointsLayer(PostGISVectorLayer):
+            queryset = Feature.objects.filter(name="feat1")
+            id = "points"
+            tile_fields = ("name",)
+
+        class CustomCachedLayer(PostGISVectorLayer):
+            queryset = Feature.objects.filter(name="feat2")
+            id = "lines"
+            tile_fields = ("name",)
+
+            def get_tile(self, x, y, z):
+                return super().get_tile(x, y, z)
+
+        class MixedView(MVTView):
+            layer_classes = [PointsLayer, CustomCachedLayer]
+
+        with self.assertNumQueries(2):
+            content, status = MixedView().get_content_status(0, 0, 0)
+
+        self.assertEqual(status, 200)
+        decoded = mapbox_vector_tile.decode(content)
+        self.assertEqual(set(decoded.keys()), {"points", "lines"})
 
 
 class VectorTileTileJSONTestCase(VectorTileBaseTest):

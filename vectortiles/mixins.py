@@ -1,6 +1,7 @@
 import re
 from urllib.parse import unquote, urljoin, urlsplit
 
+from django.db import connections
 from django.urls import URLPattern, path
 
 from vectortiles import settings as app_settings
@@ -213,10 +214,34 @@ class BaseVectorTileView(BaseVectorView):
 
     def get_layer_tiles(self, z, x, y):
         layers = self.get_layers()
-        if layers:
-            return b"".join(layer.get_tile(x, y, z) for layer in layers)
-        msg = "No layers defined"
-        raise Exception(msg)
+        if not layers:
+            msg = "No layers defined"
+            raise Exception(msg)
+
+        batched_by_db = {}
+        parts = []
+        for layer in layers:
+            can_batch = getattr(layer, "can_batch_tile_sql", None)
+            if callable(can_batch) and can_batch():
+                tile_sql = layer.get_tile_sql(x, y, z)
+                if tile_sql is not None:
+                    sql, params, db_alias = tile_sql
+                    batched_by_db.setdefault(db_alias, []).append((sql, params))
+            else:
+                parts.append(layer.get_tile(x, y, z))
+
+        for db_alias, queries in batched_by_db.items():
+            combined_sql = " || ".join(
+                f"COALESCE(({sql}), ''::bytea)" for sql, _ in queries
+            )
+            combined_params = [param for _, params in queries for param in params]
+            with connections[db_alias].cursor() as cursor:
+                cursor.execute(f"SELECT {combined_sql}", params=combined_params)
+                row = cursor.fetchone()[0]
+                if row:
+                    parts.append(bytes(row))
+
+        return b"".join(parts)
 
     def get_content_status(self, z, x, y):
         if not self.validate_tile_coordinates(z, x, y):

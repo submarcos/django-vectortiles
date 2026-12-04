@@ -22,6 +22,7 @@ Unreleased
   
 **Enhancements**
 
+  - Combine multiple PostGIS ``VectorLayer`` classes sharing the same database alias into a single SQL query via ``COALESCE(..., ''::bytea) || ...`` in ``BaseVectorTileView.get_layer_tiles()``, while preserving fallback to ``get_tile()`` for custom overrides and non-PostGIS backends.
   - Add ``id_field`` (and ``get_id_field()``) on ``BaseVectorLayerMixin`` to populate MVT feature IDs via PostGIS ``ST_AsMVT(..., feature_id_name)`` and ``mapbox_vector_tile`` (enables client-side ``setFeatureState`` in MapLibre / Mapbox GL JS).
   - Add ``TileEnvelope`` (``ST_TileEnvelope``) GeoDjango expression (PostGIS 3.1+) and use it in the PostGIS backend with ``margin`` matching ``tile_buffer / tile_extent`` so buffered features near tile edges are included.
   - Make ``mercantile`` an optional dependency (only required by the ``[python]`` backend extra), since PostGIS 3.1+ computes tile bounds natively with ``ST_TileEnvelope``.
