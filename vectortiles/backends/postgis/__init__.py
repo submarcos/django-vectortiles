@@ -45,11 +45,11 @@ class VectorLayer(BaseVectorLayerMixin):
                 )
             }
         )
-        fields = (
-            self.get_tile_fields() + (self.mvt_geom_name,)
-            if self.get_tile_fields()
-            else (self.mvt_geom_name,)
-        )
+        tile_fields = tuple(self.get_tile_fields())
+        id_field = self.get_id_field()
+        fields = tile_fields + (self.mvt_geom_name,)
+        if id_field and id_field not in fields:
+            fields = (id_field,) + fields
         # limit feature number if limit provided
         limit = self.get_queryset_limit()
         if limit:
@@ -58,16 +58,18 @@ class VectorLayer(BaseVectorLayerMixin):
         features = features.values(*fields)
         # generate MVT
         sql, params = features.query.get_compiler(using=features.db).as_sql()
-        with connections[features.db].cursor() as cursor:
-            cursor.execute(
-                f"SELECT ST_ASMVT(subquery.*, %s, %s, %s) FROM ({sql}) as subquery",
-                params=[
-                    self.get_id(),
-                    self.tile_extent,
-                    self.mvt_geom_name,
-                    *params,
-                ],
+        mvt_args = [self.get_id(), self.tile_extent, self.mvt_geom_name]
+        if id_field:
+            mvt_sql = (
+                f"SELECT ST_ASMVT(subquery.*, %s, %s, %s, %s) FROM ({sql}) as subquery"
             )
+            mvt_args.append(id_field)
+        else:
+            mvt_sql = (
+                f"SELECT ST_ASMVT(subquery.*, %s, %s, %s) FROM ({sql}) as subquery"
+            )
+        with connections[features.db].cursor() as cursor:
+            cursor.execute(mvt_sql, params=[*mvt_args, *params])
             row = cursor.fetchone()[0]
             # psycopg2 returns memoryview, psycopg returns bytes
             return bytes(row) if row else b""

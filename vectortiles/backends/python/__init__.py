@@ -40,15 +40,19 @@ class VectorLayer(BaseVectorLayerMixin):
                 else Transform(self.geom_field, 3857)
             )
         )
-        tile_fields = self.get_tile_fields()
-        tile_features = [
-            {
-                "geometry": bytes(row["clipped"].wkb),
-                "properties": {key: row[key] for key in tile_fields},
-            }
-            for row in features.values("clipped", *tile_fields)
-            if row["clipped"] is not None and not row["clipped"].empty
-        ]
+        id_field = self.get_id_field()
+        prop_fields = tuple(key for key in self.get_tile_fields() if key != id_field)
+        value_fields = ("clipped", *prop_fields, *((id_field,) if id_field else ()))
+        tile_features = []
+        for row in features.values(*value_fields):
+            if row["clipped"] is not None and not row["clipped"].empty:
+                feat = {
+                    "geometry": bytes(row["clipped"].wkb),
+                    "properties": {key: row[key] for key in prop_fields},
+                }
+                if id_field:
+                    feat["id"] = row[id_field]
+                tile_features.append(feat)
         if tile_features:
             tile = {
                 "name": self.get_id(),

@@ -172,6 +172,34 @@ class PostGISVectorLayerTestCase(BackendVectorLayerBaseTest):
         mock_get_compiler.assert_called_once_with(using="gis_replica")
         self.assertEqual(tile, b"raw-mvt")
 
+    def test_sets_mvt_feature_id_with_id_field(self):
+        feat1 = Feature.objects.get(name="feat1")
+
+        class IdentifiedPostGISLayer(PostGISVectorLayer):
+            model = Feature
+            id = "features"
+            id_field = "id"
+            tile_fields = ("name",)
+
+        decoded = mapbox_vector_tile.decode(IdentifiedPostGISLayer().get_tile(0, 0, 0))
+        first = decoded["features"]["features"][0]
+        self.assertEqual(first["id"], feat1.pk)
+        self.assertEqual(first["properties"], {"name": "feat1"})
+
+    def test_sets_mvt_feature_id_when_also_in_tile_fields(self):
+        feat1 = Feature.objects.get(name="feat1")
+
+        class DuplicateIdPostGISLayer(PostGISVectorLayer):
+            model = Feature
+            id = "features"
+            id_field = "id"
+            tile_fields = ("id", "name")
+
+        decoded = mapbox_vector_tile.decode(DuplicateIdPostGISLayer().get_tile(0, 0, 0))
+        first = decoded["features"]["features"][0]
+        self.assertEqual(first["id"], feat1.pk)
+        self.assertEqual(first["properties"], {"name": "feat1"})
+
 
 class PythonVectorLayerTestCase(BackendVectorLayerBaseTest):
     def test_generates_clipped_tile_with_tile_fields(self):
@@ -301,3 +329,17 @@ class PythonVectorLayerTestCase(BackendVectorLayerBaseTest):
             ),
         ):
             self.assertEqual(EmptyClippedLayer().get_tile(0, 0, 0), b"")
+
+    def test_sets_mvt_feature_id_with_id_field(self):
+        feat1 = Feature.objects.get(name="feat1")
+
+        class IdentifiedPythonLayer(PythonVectorLayer):
+            model = Feature
+            id = "features"
+            id_field = "id"
+            tile_fields = ("id", "name")
+
+        decoded = mapbox_vector_tile.decode(IdentifiedPythonLayer().get_tile(0, 0, 0))
+        first = decoded["features"]["features"][0]
+        self.assertEqual(first["id"], feat1.pk)
+        self.assertEqual(first["properties"], {"name": "feat1"})

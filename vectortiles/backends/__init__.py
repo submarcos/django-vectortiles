@@ -12,6 +12,7 @@ class BaseVectorLayerMixin:
     min_zoom = 0
     max_zoom = 22
     geom_field = "geom"  # geom field to consider in qs
+    id_field = None  # optional integer field used as MVT feature id
     layer_fields = None  # fields description
     tile_fields = None  # other fields to include from qs
     tile_extent = 4096  # define tile extent
@@ -40,6 +41,9 @@ class BaseVectorLayerMixin:
 
     def get_tile_fields(self):
         return self.tile_fields or ()
+
+    def get_id_field(self):
+        return self.id_field
 
     def get_tilejson_vector_layer(self):
         return {
