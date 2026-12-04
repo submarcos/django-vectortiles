@@ -178,6 +178,29 @@ class BaseTileJSONViewTestCase(TestCase):
         urls = view.get_tile_urls("/features/{z}/{x}/{y}")
         self.assertEqual(urls, ["http://testserver/features/{z}/{x}/{y}"])
 
+    def test_get_tile_urls_resolves_relative_url_with_request_host(self):
+        view = BaseTileJSONView()
+        view.request = RequestFactory().get("/api/v1/city-and-states/tiles.json")
+        urls = view.get_tile_urls("{z}/{x}/{y}")
+        self.assertEqual(urls, ["http://testserver/api/v1/city-and-states/{z}/{x}/{y}"])
+
+    def test_get_tile_urls_resolves_relative_url_with_vector_tiles_urls(self):
+        view = BaseTileJSONView()
+        view.request = RequestFactory().get("/api/v1/city-and-states/tiles.json")
+        with patch(
+            "vectortiles.mixins.app_settings.VECTOR_TILES_URLS",
+            ["https://tiles1.example.com/", "https://tiles2.example.com/"],
+        ):
+            urls = view.get_tile_urls("{z}/{x}/{y}")
+
+        self.assertEqual(
+            urls,
+            [
+                "https://tiles1.example.com/api/v1/city-and-states/{z}/{x}/{y}",
+                "https://tiles2.example.com/api/v1/city-and-states/{z}/{x}/{y}",
+            ],
+        )
+
 
 class BaseVectorTileViewTestCase(TestCase):
     def test_get_layer_tiles_raises_when_no_layers_defined(self):
