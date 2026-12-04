@@ -1,6 +1,3 @@
-import mercantile
-
-
 class BaseVectorLayerMixin:
     """
     Base Mixin to handle vector tile generation
@@ -68,6 +65,8 @@ class BaseVectorLayerMixin:
         :return: xmin, ymin, xmax, ymax in 3857 coordinate system
         :rtype: tuple
         """
+        import mercantile
+
         return mercantile.xy_bounds(x, y, z)
 
     def get_queryset(self, *args, **kwargs):

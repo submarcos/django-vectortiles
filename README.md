@@ -6,7 +6,7 @@
 # Generate MapBox VectorTiles from GeoDjango models
 ![image](https://github.com/user-attachments/assets/46d5b475-c5c1-48b2-959d-9689968fdfef)
 
-## Directly with PostgreSQL/PostGIS 2.4+ or python native mapbox_vector_tile
+## Directly with PostgreSQL/PostGIS 3.1+ or python native mapbox_vector_tile
 
 ## [Read full documentation](https://django-vectortiles.readthedocs.io/)
 
