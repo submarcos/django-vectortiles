@@ -2,26 +2,37 @@
 Development
 ===========
 
-With docker and docker-compose
+With Docker and Docker Compose
 ******************************
 
-Copy ```.env.dist``` to ```.env``` and fill ```SECRET_KEY``` and ```POSTGRES_PASSWORD```
+Copy ``.env.dist`` to ``.env`` and fill in ``SECRET_KEY`` and ``POSTGRES_PASSWORD``.
 
 .. code-block:: bash
 
-    docker-compose build
-    # docker-compose up
-    docker-compose run /code/venv/bin/python ./manage.py test
+    docker compose build
+    # docker compose up
+    docker compose run --rm web /code/venv/bin/python ./manage.py test
 
 
-Local
-*****
+Local setup
+***********
 
-* Install python and django requirements (python 3.8+, django 3.2+)
-* Install geodjango requirements
-* Have a postgresql / postgis 2.4+ enabled database
-* Use a virtualenv
+* Python >= 3.11 and Django >= 5.2
+* GeoDjango system libraries (GDAL, GEOS, PROJ)
+* PostgreSQL with PostGIS 3.1+ enabled
+* A Python virtual environment
 
 .. code-block:: bash
 
-    pip install .[dev] -U
+    pip install -e ".[dev]" -U
+    coverage run ./manage.py test
+    coverage report --show-missing
+
+Code quality & documentation
+****************************
+
+.. code-block:: bash
+
+    ruff check vectortiles test_vectortiles
+    ruff format --check vectortiles test_vectortiles
+    cd docs && make html SPHINXOPTS="-W"

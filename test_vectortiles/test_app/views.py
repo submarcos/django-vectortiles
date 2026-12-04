@@ -63,12 +63,12 @@ class LayerView(MultipleVectorLayers, MVTView):
         cache_key = md5(
             f"tilejson-{self.get_layers_last_update()}-{z}-{x}-{y}".encode()
         ).hexdigest()
-        if cache.has_key(cache_key):  # NOQA W601
-            tile, status = cache.get(cache_key), 200
+        tile = cache.get(cache_key)
+        if tile is not None:
+            return (tile, 200) if tile else (tile, 204)
 
-        else:
-            tile, status = super().get_content_status(z, x, y)
-            cache.set(cache_key, tile, timeout=3600 * 24 * 30)
+        tile, status = super().get_content_status(z, x, y)
+        cache.set(cache_key, tile, timeout=3600 * 24 * 30)
         return tile, status
 
 
@@ -97,7 +97,7 @@ class FeatureAPIView(FeatureVectorLayers, MVTAPIView):
 
 class FeatureViewSet(BaseVectorTileView, viewsets.ModelViewSet):
     queryset = Feature.objects.all()
-    layer_classes = [FeatureVectorLayers]
+    layer_classes = [FeatureVectorLayer]
 
     @action(
         detail=False,

@@ -14,6 +14,8 @@ Using the power of PostGIS and the flexibility of Django, you can create vector 
 
    installation
    usage
+   settings
+   api
    development
    changelog
 
