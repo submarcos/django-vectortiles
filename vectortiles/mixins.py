@@ -201,6 +201,15 @@ class BaseVectorTileView(BaseVectorView):
     """Base mixin to handle vector tile in a django View"""
 
     content_type = app_settings.VECTOR_TILES_CONTENT_TYPE
+    invalid_tile_status = 400
+
+    @classmethod
+    def validate_tile_coordinates(cls, z, x, y):
+        """Return True if (z, x, y) are valid XYZ tile coordinates."""
+        if not (0 <= z <= 30):
+            return False
+        max_coord = (1 << z) - 1
+        return 0 <= x <= max_coord and 0 <= y <= max_coord
 
     def get_layer_tiles(self, z, x, y):
         layers = self.get_layers()
@@ -210,6 +219,8 @@ class BaseVectorTileView(BaseVectorView):
         raise Exception(msg)
 
     def get_content_status(self, z, x, y):
+        if not self.validate_tile_coordinates(z, x, y):
+            return b"", self.invalid_tile_status
         content = self.get_layer_tiles(z, x, y)
         return (content, 200) if content else (content, 204)
 

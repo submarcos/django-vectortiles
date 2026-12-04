@@ -66,6 +66,10 @@ Simple layer tile view
         ...
     ]
 
+.. note::
+
+    Requests with invalid XYZ tile coordinates (``z`` outside ``0..30``, or ``x`` / ``y`` outside ``0..2**z - 1``) are rejected without querying the database, returning HTTP ``400`` by default (customizable via ``BaseVectorTileView.invalid_tile_status``).
+
 Multiple layer tile view
 ************************
 
