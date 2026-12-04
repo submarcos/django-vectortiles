@@ -5,6 +5,13 @@ Changelog
 Unreleased
 ----------
 
+**Bugfixes**
+
+  - Fix ``BaseTileJSONView.get_max_zoom()`` returning the minimum instead of the maximum zoom level across layers.
+  - Defer ``BaseTileJSONView`` zoom validation from ``__init__()`` to ``get_tilejson()`` / ``validate_zoom()`` so ``as_view()`` kwargs and request-dependent ``get_layers()`` work properly, and evaluate ``get_layers()`` only once per TileJSON request.
+  - Make ``BaseTileJSONView.bounds`` an immutable tuple.
+  - Fix missing get_url method (#56)
+  
 **Enhancements**
 
   - Add ``TileEnvelope`` (``ST_TileEnvelope``) GeoDjango expression (PostGIS 3.1+) and use it in the PostGIS backend with ``margin`` matching ``tile_buffer / tile_extent`` so buffered features near tile edges are included.
@@ -13,10 +20,6 @@ Unreleased
   - Make the internal MVT geometry annotation column configurable via ``mvt_geom_name`` (defaults to ``"geom_prepared"``).
   - Compile PostGIS SQL using ``features.query.get_compiler(using=features.db).as_sql()`` for multi-database compatibility.
   - Allow ``MakeEnvelope`` to accept 4 arguments (no SRID) and respect an explicit ``output_field``.
-
-**Bugfixes**
-
-  - Fix missing get_url method (#56)
 
 
 1.0.2        (2025-07-09)

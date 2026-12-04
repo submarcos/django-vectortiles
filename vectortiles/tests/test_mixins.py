@@ -5,6 +5,7 @@ from django.test import RequestFactory, TestCase
 from test_vectortiles.test_app.models import Feature
 from vectortiles.backends import BaseVectorLayerMixin
 from vectortiles.mixins import BaseTileJSONView, BaseVectorTileView, BaseVectorView
+from vectortiles.views import TileJSONView
 
 
 class DummyLayer(BaseVectorLayerMixin):
@@ -100,26 +101,57 @@ class BaseTileJSONViewTestCase(TestCase):
             min_zoom = 10
             max_zoom = 5
 
+        view = InvalidZoomView()
         with self.assertRaisesRegex(
             ValueError, "min_zoom must be lower than equal than max_zoom"
         ):
-            InvalidZoomView()
+            view.validate_zoom()
 
     def test_raises_when_min_zoom_out_of_range(self):
         class NegativeMinZoomView(BaseTileJSONView):
             min_zoom = -1
             max_zoom = 10
 
+        view = NegativeMinZoomView()
         with self.assertRaisesRegex(ValueError, "min_zoom should be in range 0 - 30"):
-            NegativeMinZoomView()
+            view.validate_zoom()
 
     def test_raises_when_max_zoom_out_of_range(self):
         class OverflowMaxZoomView(BaseTileJSONView):
             min_zoom = 0
             max_zoom = 31
 
+        view = OverflowMaxZoomView()
         with self.assertRaisesRegex(ValueError, "max_zoom should be in range 0 - 30"):
-            OverflowMaxZoomView()
+            view.validate_zoom()
+
+    def test_as_view_zoom_kwargs_are_validated_at_request_time(self):
+        request = RequestFactory().get("/tiles.json")
+        view_func = TileJSONView.as_view(
+            tile_url="/tiles/{z}/{x}/{y}", min_zoom=10, max_zoom=5
+        )
+        with self.assertRaisesRegex(
+            ValueError, "min_zoom must be lower than equal than max_zoom"
+        ):
+            view_func(request)
+
+    def test_get_layers_can_access_request_and_is_called_once(self):
+        calls = []
+
+        class RequestAwareTileJSONView(TileJSONView):
+            tile_url = "/tiles/{z}/{x}/{y}"
+
+            def get_layers(self):
+                calls.append(self.request.path)
+                return [DummyLayer()]
+
+        request = RequestFactory().get("/custom/tiles.json")
+        response = RequestAwareTileJSONView.as_view()(request)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, ["/custom/tiles.json"])
+
+    def test_bounds_is_immutable_tuple(self):
+        self.assertIsInstance(BaseTileJSONView.bounds, tuple)
 
     def test_zoom_bounds_inherited_from_layers(self):
         class LayerA(DummyLayer):
@@ -135,7 +167,7 @@ class BaseTileJSONViewTestCase(TestCase):
 
         view = LayeredTileJSONView()
         self.assertEqual(view.get_min_zoom(), 3)
-        self.assertEqual(view.get_max_zoom(), 12)
+        self.assertEqual(view.get_max_zoom(), 15)
 
     def test_zoom_bounds_clamped_with_explicit_view_zooms(self):
         class ClampedTileJSONView(BaseTileJSONView):
