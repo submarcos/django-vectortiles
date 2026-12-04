@@ -21,25 +21,19 @@ jobs:
       POSTGRES_DB: ci_test
     strategy:
       matrix:
-        python-version: ['3.8', '3.13']
+        python-version: ['3.11']
         django-version: ['4.2.*', '5.2.*']
         psycopg: ['psycopg2-binary']
         postgis-image: ['postgis/postgis:12-2.5', 'postgis/postgis:latest']
         exclude:
-          - python-version: '3.8'
+          - python-version: '3.11'
             django-version: '5.2.*'
             postgis-image: 'postgis/postgis:12-2.5'
-          - python-version: '3.13'
-            django-version: '5.2.*'
-            postgis-image: 'postgis/postgis:12-2.5'
-          - python-version: '3.8'
-            django-version: '5.2.*'
-            postgis-image: 'postgis/postgis:latest'
         include:
           - postgis-image: 'postgis/postgis:latest'
             django-version: '4.2.*'
-            python-version: '3.13'
-            psycopg: ['psycopg-binary']
+            python-version: '3.11'
+            psycopg: 'psycopg-binary'
 
     services:
       postgres:

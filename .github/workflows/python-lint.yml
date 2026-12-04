@@ -13,7 +13,7 @@ jobs:
     name: Check ruff quality rules
     runs-on: ubuntu-latest
     container:
-      image: python:3.8
+      image: python:3.11
       env:
         LANG: C.UTF-8
     steps:
@@ -34,7 +34,7 @@ jobs:
     name: Check doc is building
     runs-on: ubuntu-latest
     container:
-      image: python:3.8
+      image: python:3.11
       env:
         LANG: C.UTF-8
 

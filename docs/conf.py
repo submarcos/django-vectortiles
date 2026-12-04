@@ -7,6 +7,7 @@
 # -- Path setup --------------------------------------------------------------
 
 import datetime
+import importlib.util
 
 # If extensions (or modules to document with autodoc) are in another directory,
 # add these directories to sys.path here. If the directory is relative to the
@@ -20,12 +21,18 @@ sys.path.insert(0, os.path.abspath(".."))
 # -- Project information -----------------------------------------------------
 HERE = os.path.abspath(os.path.dirname(__file__))
 
+_version_spec = importlib.util.spec_from_file_location(
+    "_version", os.path.join(HERE, "..", "vectortiles", "_version.py")
+)
+_version_mod = importlib.util.module_from_spec(_version_spec)
+_version_spec.loader.exec_module(_version_mod)
+
 project = "django-vectortiles"
 copyright = f"2021 - {datetime.date.today().year}, Jean-Etienne Castagnede"
 author = "Jean-Etienne Castagnede"
 
 # The full version, including alpha/beta/rc tags
-release = open(os.path.join(HERE, "..", "vectortiles", "VERSION.md")).read().strip()
+release = _version_mod.__version__
 
 
 # -- General configuration ---------------------------------------------------
