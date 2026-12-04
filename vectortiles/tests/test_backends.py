@@ -1,7 +1,10 @@
 from unittest.mock import MagicMock, patch
 
 import mapbox_vector_tile
+from django.contrib.gis.db.models import GeometryField
 from django.contrib.gis.db.models.functions import Centroid
+from django.contrib.gis.geos import GeometryCollection
+from django.db.models import Value
 from django.test import TestCase
 
 from test_vectortiles.test_app.models import Feature, Layer
@@ -142,6 +145,33 @@ class PostGISVectorLayerTestCase(BackendVectorLayerBaseTest):
         decoded = mapbox_vector_tile.decode(tile)
         self.assertEqual(len(decoded["features"]["features"]), 2)
 
+    def test_compiles_sql_using_queryset_database_alias(self):
+        class SimplePostGISLayer(PostGISVectorLayer):
+            model = Feature
+            id = "features"
+
+        mock_cursor = MagicMock()
+        mock_cursor.fetchone.return_value = (b"raw-mvt",)
+        mock_conn = MagicMock()
+        mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+
+        with (
+            patch(
+                "django.db.models.query.QuerySet.db",
+                new_callable=lambda: property(lambda self: "gis_replica"),
+            ),
+            patch("django.db.models.sql.query.Query.get_compiler") as mock_get_compiler,
+            patch(
+                "vectortiles.backends.postgis.connections",
+                {"gis_replica": mock_conn},
+            ),
+        ):
+            mock_get_compiler.return_value.as_sql.return_value = ("SELECT 1", [])
+            tile = SimplePostGISLayer().get_tile(0, 0, 0)
+
+        mock_get_compiler.assert_called_once_with(using="gis_replica")
+        self.assertEqual(tile, b"raw-mvt")
+
 
 class PythonVectorLayerTestCase(BackendVectorLayerBaseTest):
     def test_generates_clipped_tile_with_tile_fields(self):
@@ -204,3 +234,70 @@ class PythonVectorLayerTestCase(BackendVectorLayerBaseTest):
             id = "features"
 
         self.assertEqual(SimplePythonLayer().get_tile(0, 0, 10), b"")
+
+    def test_handles_zero_and_proportional_tile_buffer(self):
+        # Tile (x=0, y=0, z=1) covers lon [-180, 0], lat [0, 85.05].
+        # Buffer 256/4096 adds ~11.25 deg; buffer 512/4096 adds ~22.5 deg.
+        Feature.objects.create(
+            name="near_buffer",
+            geom="POINT(5 10)",
+            layer=self.layer,
+            date="2020-09-09",
+        )
+        Feature.objects.create(
+            name="far_buffer",
+            geom="POINT(15 10)",
+            layer=self.layer,
+            date="2020-09-10",
+        )
+
+        class BufferLayer(PythonVectorLayer):
+            queryset = Feature.objects.filter(name__endswith="_buffer")
+            id = "features"
+            tile_fields = ("name",)
+
+        layer_zero = BufferLayer()
+        layer_zero.tile_buffer = 0
+        self.assertEqual(layer_zero.get_tile(0, 0, 1), b"")
+
+        layer_small = BufferLayer()
+        layer_small.tile_buffer = 256
+        decoded_small = mapbox_vector_tile.decode(layer_small.get_tile(0, 0, 1))
+        self.assertEqual(
+            [f["properties"]["name"] for f in decoded_small["features"]["features"]],
+            ["near_buffer"],
+        )
+
+        layer_large = BufferLayer()
+        layer_large.tile_buffer = 512
+        decoded_large = mapbox_vector_tile.decode(layer_large.get_tile(0, 0, 1))
+        self.assertEqual(
+            [f["properties"]["name"] for f in decoded_large["features"]["features"]],
+            ["near_buffer", "far_buffer"],
+        )
+
+    def test_supports_related_lookups_in_tile_fields(self):
+        class RelatedFieldPythonLayer(PythonVectorLayer):
+            model = Feature
+            id = "features"
+            tile_fields = ("name", "layer__name")
+
+        tile = RelatedFieldPythonLayer().get_tile(0, 0, 0)
+        decoded = mapbox_vector_tile.decode(tile)
+        self.assertEqual(
+            decoded["features"]["features"][0]["properties"],
+            {"name": "feat1", "layer__name": "features"},
+        )
+
+    def test_skips_empty_clipped_geometries(self):
+        class EmptyClippedLayer(PythonVectorLayer):
+            model = Feature
+            id = "features"
+
+        with patch(
+            "vectortiles.backends.python.Intersection",
+            return_value=Value(
+                GeometryCollection(), output_field=GeometryField(srid=3857)
+            ),
+        ):
+            self.assertEqual(EmptyClippedLayer().get_tile(0, 0, 0), b"")
