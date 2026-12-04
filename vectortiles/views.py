@@ -1,16 +1,28 @@
-from django.http import HttpResponse, JsonResponse
+from __future__ import annotations
+
+from typing import Any
+
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.views import View
 
 from vectortiles.mixins import BaseTileJSONView, BaseVectorTileView
 
 
 class TileJSONView(BaseTileJSONView, View):
-    def get(self, request, *args, **kwargs):
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
         return JsonResponse(self.get_tilejson(self.get_tile_url()))
 
 
 class MVTView(BaseVectorTileView, View):
-    def get(self, request, z, x, y, *args, **kwargs):
+    def get(
+        self,
+        request: HttpRequest,
+        z: int,
+        x: int,
+        y: int,
+        *args: Any,
+        **kwargs: Any,
+    ) -> HttpResponse:
         """
         Handle GET request to serve tile
 

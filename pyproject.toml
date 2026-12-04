@@ -14,9 +14,11 @@ exclude = [
 
 [tool.hatch.build.targets.sdist]
 include = [
+    "/LICENSE",
     "/*.md",
     "/vectortiles/**/*.md",
     "/vectortiles/**/*.py",
+    "/vectortiles/py.typed",
 ]
 exclude = [
     "/test_vectortiles",
@@ -58,28 +60,31 @@ classifiers = [
 readme = "README.md"
 license = { text = "MIT" }
 
+[project.urls]
+Homepage = "https://github.com/submarcos/django-vectortiles"
+Documentation = "https://django-vectortiles.readthedocs.io/"
+Repository = "https://github.com/submarcos/django-vectortiles"
+Issues = "https://github.com/submarcos/django-vectortiles/issues"
+Changelog = "https://django-vectortiles.readthedocs.io/en/latest/changelog.html"
+
 [project.optional-dependencies]
 dev = [
     "factory-boy",
-    "flake8",
-    "isort",
-    "black",
+    "ruff",
     "coverage",
     "djangorestframework",
     "mapbox_vector_tile",
     "mercantile",
-    "psycopg2-binary",
+    "psycopg[binary]",
     "django-debug-toolbar",
-    "sphinx-rtd-theme"
+    "sphinx-rtd-theme",
 ]
 test = [
     "factory-boy",
-    "flake8",
-    "isort",
-    "black",
+    "ruff",
     "coverage",
     "djangorestframework",
-    "psycopg2-binary",
+    "psycopg[binary]",
     "mapbox_vector_tile",
     "mercantile",
 ]
@@ -105,6 +110,9 @@ data_file = ".coverage"
 
 [tool.coverage.report]
 ignore_errors = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+]
 
 [tool.ruff]
 # Exclude a variety of commonly ignored directories.

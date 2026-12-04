@@ -1,6 +1,9 @@
+from pathlib import Path
+
 from django.core.exceptions import ImproperlyConfigured
 from django.test import RequestFactory, TestCase, override_settings
 
+import vectortiles
 from test_vectortiles.test_app.models import Feature, FullDataLayer
 from vectortiles.backends import BaseVectorLayerMixin
 from vectortiles.mixins import BaseTileJSONView, BaseVectorTileView, BaseVectorView
@@ -354,6 +357,10 @@ class BaseVectorTileViewTestCase(TestCase):
     def test_get_base_url_returns_none_by_default(self):
         view = BaseVectorTileView()
         self.assertIsNone(view.get_base_url())
+
+    def test_package_includes_pep561_py_typed_marker(self):
+        marker = Path(vectortiles.__file__).resolve().parent / "py.typed"
+        self.assertTrue(marker.is_file())
 
     def test_validate_tile_coordinates(self):
         self.assertTrue(BaseVectorTileView.validate_tile_coordinates(0, 0, 0))

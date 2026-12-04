@@ -81,6 +81,7 @@ jobs:
     - name: Test with coverage
       run: |
         coverage run ./manage.py test
+        coverage report --show-missing --fail-under=100
         coverage xml -o coverage.xml
 
     - uses: codecov/codecov-action@v7

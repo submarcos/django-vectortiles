@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
 from django.contrib.gis.db.models.functions import Transform
 from django.core.exceptions import FieldDoesNotExist
 from django.db import connections
@@ -10,22 +14,25 @@ from vectortiles.backends.postgis.functions import (
     TileEnvelope,
 )
 
+if TYPE_CHECKING:
+    from django.db.models import QuerySet
+
 
 class VectorLayer(BaseVectorLayerMixin):
-    mvt_geom_name = "geom_prepared"
+    mvt_geom_name: str = "geom_prepared"
 
-    def can_batch_tile_sql(self):
+    def can_batch_tile_sql(self) -> bool:
         """Return True if this layer can be combined with other PostGIS layers in one query."""
         return type(self).get_tile is VectorLayer.get_tile
 
-    def get_geom_srid(self, queryset):
+    def get_geom_srid(self, queryset: QuerySet[Any]) -> int | None:
         try:
             field = queryset.model._meta.get_field(self.get_geom_field())
         except FieldDoesNotExist:
             return None
         return getattr(field, "srid", None)
 
-    def get_tile_sql(self, x, y, z):
+    def get_tile_sql(self, x: int, y: int, z: int) -> tuple[str, list[Any], str] | None:
         """Return (sql, params, db_alias) for this layer's ST_AsMVT query, or None if out of zoom."""
         if not self.check_in_zoom_levels(z):
             return None
@@ -81,7 +88,7 @@ class VectorLayer(BaseVectorLayerMixin):
         features = features.values(*fields)
         # generate MVT
         sql, params = features.query.get_compiler(using=features.db).as_sql()
-        mvt_args = [self.get_id(), tile_extent, self.mvt_geom_name]
+        mvt_args: list[Any] = [self.get_id(), tile_extent, self.mvt_geom_name]
         if id_field:
             mvt_sql = (
                 f"SELECT ST_ASMVT(subquery.*, %s, %s, %s, %s) FROM ({sql}) as subquery"
@@ -93,7 +100,7 @@ class VectorLayer(BaseVectorLayerMixin):
             )
         return mvt_sql, [*mvt_args, *params], features.db
 
-    def get_tile(self, x, y, z):
+    def get_tile(self, x: int, y: int, z: int) -> bytes:
         tile_sql = self.get_tile_sql(x, y, z)
         if tile_sql is None:
             return b""
