@@ -104,6 +104,10 @@ Let's create a second layer.
         ...
     ]
 
+.. note::
+
+    When using the PostGIS backend, multiple ``VectorLayer`` classes sharing the same database connection are automatically combined into a **single SQL query** using PostgreSQL ``bytea`` concatenation (``||``). Layers that override ``get_tile()`` (for example, to implement per-layer caching) automatically fall back to calling ``get_tile()`` individually.
+
 Using TileJSON
 **************
 
