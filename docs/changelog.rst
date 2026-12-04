@@ -2,6 +2,14 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+**Bugfixes**
+
+  - Validate ``(z, x, y)`` tile coordinates in ``BaseVectorTileView`` and return HTTP ``400`` (configurable via ``invalid_tile_status``) on out-of-bounds requests without hitting the database.
+
+
 1.0.2        (2025-07-09)
 -------------------------
 

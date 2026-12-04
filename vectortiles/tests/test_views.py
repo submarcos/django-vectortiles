@@ -92,6 +92,16 @@ class VectorTileTestCase(VectorTileBaseTest):
         self.assertEqual(response.status_code, 204)
         self.assertEqual(response.content, b"")
 
+    def test_invalid_tile_coordinates_return_400_without_db_queries(self):
+        with self.assertNumQueries(0):
+            response = self.client.get(reverse("feature", args=(0, 1, 0)))
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.content, b"")
+
+        with self.assertNumQueries(0):
+            response = self.client.get(reverse("feature", args=(31, 0, 0)))
+        self.assertEqual(response.status_code, 400)
+
     def test_get_url_defined_prefix_in_attribute(self):
         class TestView(MVTView):
             prefix_url = "test"
@@ -167,6 +177,14 @@ class VectorTileDRFTestCase(VectorTileBaseTest):
         response = FeatureAPIView.as_view()(request, z=10, x=0, y=0)
         response.render()
         self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.content, b"")
+
+    def test_mvt_api_view_returns_400_for_invalid_coordinates(self):
+        request = APIRequestFactory().get("/features/tile/0/1/0")
+        with self.assertNumQueries(0):
+            response = FeatureAPIView.as_view()(request, z=0, x=1, y=0)
+            response.render()
+        self.assertEqual(response.status_code, 400)
         self.assertEqual(response.content, b"")
 
     def test_mvt_renderer_returns_raw_bytes(self):

@@ -196,3 +196,23 @@ class BaseVectorTileViewTestCase(TestCase):
     def test_get_base_url_returns_none_by_default(self):
         view = BaseVectorTileView()
         self.assertIsNone(view.get_base_url())
+
+    def test_validate_tile_coordinates(self):
+        self.assertTrue(BaseVectorTileView.validate_tile_coordinates(0, 0, 0))
+        self.assertTrue(BaseVectorTileView.validate_tile_coordinates(1, 1, 1))
+        self.assertTrue(BaseVectorTileView.validate_tile_coordinates(30, 0, 0))
+        self.assertFalse(BaseVectorTileView.validate_tile_coordinates(-1, 0, 0))
+        self.assertFalse(BaseVectorTileView.validate_tile_coordinates(31, 0, 0))
+        self.assertFalse(BaseVectorTileView.validate_tile_coordinates(0, 1, 0))
+        self.assertFalse(BaseVectorTileView.validate_tile_coordinates(0, 0, 1))
+        self.assertFalse(BaseVectorTileView.validate_tile_coordinates(1, -1, 0))
+        self.assertFalse(BaseVectorTileView.validate_tile_coordinates(1, 0, 2))
+
+    def test_get_content_status_returns_invalid_tile_status_for_out_of_bounds(self):
+        class CustomInvalidStatusView(BaseVectorTileView):
+            layers = [DummyLayer(tile_bytes=b"tile")]
+            invalid_tile_status = 404
+
+        self.assertEqual(
+            CustomInvalidStatusView().get_content_status(0, 1, 0), (b"", 404)
+        )
