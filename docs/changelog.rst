@@ -13,6 +13,7 @@ Unreleased
   
 **Bugfixes**
 
+  - Fix buffer size calculation in the Python backend (including ``tile_buffer = 0``), apply the buffer to the spatial filter with a clamped rectangular envelope, use ``values()`` instead of hydrating full model instances, and safely ignore empty clipped geometries.
   - Validate ``(z, x, y)`` tile coordinates in ``BaseVectorTileView`` and return HTTP ``400`` (configurable via ``invalid_tile_status``) on out-of-bounds requests without hitting the database.
   - Fix ``BaseTileJSONView.get_max_zoom()`` returning the minimum instead of the maximum zoom level across layers.
   - Defer ``BaseTileJSONView`` zoom validation from ``__init__()`` to ``get_tilejson()`` / ``validate_zoom()`` so ``as_view()`` kwargs and request-dependent ``get_layers()`` work properly, and evaluate ``get_layers()`` only once per TileJSON request.
