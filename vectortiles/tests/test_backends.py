@@ -4,8 +4,10 @@ import mapbox_vector_tile
 from django.contrib.gis.db.models import GeometryField
 from django.contrib.gis.db.models.functions import Centroid
 from django.contrib.gis.geos import GeometryCollection
+from django.db import connection
 from django.db.models import Value
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from test_vectortiles.test_app.models import Feature, Layer
 from vectortiles.backends.postgis import VectorLayer as PostGISVectorLayer
@@ -199,6 +201,119 @@ class PostGISVectorLayerTestCase(BackendVectorLayerBaseTest):
         first = decoded["features"]["features"][0]
         self.assertEqual(first["id"], feat1.pk)
         self.assertEqual(first["properties"], {"name": "feat1"})
+
+    def test_bboverlaps_default_and_explicit_intersects_spatial_lookup(self):
+        class DefaultBBoxPostGISLayer(PostGISVectorLayer):
+            model = Feature
+            id = "features"
+            tile_fields = ("name",)
+
+        with CaptureQueriesContext(connection) as ctx:
+            tile = DefaultBBoxPostGISLayer().get_tile(0, 0, 0)
+        self.assertIn(" && ", ctx[0]["sql"])
+        decoded = mapbox_vector_tile.decode(tile)
+        self.assertEqual(len(decoded["features"]["features"]), 2)
+
+        class LimitedBBoxLayer(DefaultBBoxPostGISLayer):
+            queryset_limit = 1
+
+        with CaptureQueriesContext(connection) as ctx:
+            limited_tile = LimitedBBoxLayer().get_tile(0, 0, 0)
+        self.assertIn("IS NOT NULL", ctx[0]["sql"])
+        decoded_limited = mapbox_vector_tile.decode(limited_tile)
+        self.assertEqual(len(decoded_limited["features"]["features"]), 1)
+
+        class UnclippedPostGISLayer(DefaultBBoxPostGISLayer):
+            clip_geom = False
+
+        with CaptureQueriesContext(connection) as ctx:
+            UnclippedPostGISLayer().get_tile(0, 0, 0)
+        self.assertIn("ST_Intersects(", ctx[0]["sql"])
+
+        class ExplicitIntersectsLayer(DefaultBBoxPostGISLayer):
+            spatial_lookup = "intersects"
+            queryset_limit = 1
+
+        with CaptureQueriesContext(connection) as ctx:
+            ExplicitIntersectsLayer().get_tile(0, 0, 0)
+        self.assertIn("ST_Intersects(", ctx[0]["sql"])
+        self.assertNotIn("IS NOT NULL", ctx[0]["sql"])
+
+    def test_filter_geom_field_uses_indexed_column_for_where_clause(self):
+        class CentroidIndexedLayer(PostGISVectorLayer):
+            queryset = Feature.objects.annotate(centroid=Centroid("geom"))
+            geom_field = "centroid"
+            filter_geom_field = "geom"
+            id = "centroids"
+            tile_fields = ("name",)
+
+        with CaptureQueriesContext(connection) as ctx:
+            tile = CentroidIndexedLayer().get_tile(0, 0, 0)
+        where_clause = ctx[0]["sql"].split("WHERE ")[1]
+        self.assertNotIn("ST_Centroid(", where_clause)
+        self.assertIn('"test_app_feature"."geom"', where_clause)
+        decoded = mapbox_vector_tile.decode(tile)
+        self.assertEqual(len(decoded["centroids"]["features"]), 2)
+
+    def test_clear_ordering_strips_meta_ordering_by_default_and_preserves_explicit(
+        self,
+    ):
+        class DefaultPostGISLayer(PostGISVectorLayer):
+            model = Feature
+            id = "features"
+
+        with CaptureQueriesContext(connection) as ctx:
+            tile = DefaultPostGISLayer().get_tile(0, 0, 0)
+        self.assertNotIn("ORDER BY", ctx[0]["sql"])
+        decoded = mapbox_vector_tile.decode(tile)
+        self.assertEqual(len(decoded["features"]["features"]), 2)
+
+        class ExplicitOrderLayer(PostGISVectorLayer):
+            queryset = Feature.objects.order_by("-name")
+            id = "features"
+            tile_fields = ("name",)
+
+        with CaptureQueriesContext(connection) as ctx:
+            tile = ExplicitOrderLayer().get_tile(0, 0, 0)
+        self.assertIn("ORDER BY", ctx[0]["sql"])
+        decoded = mapbox_vector_tile.decode(tile)
+        self.assertEqual(
+            [f["properties"]["name"] for f in decoded["features"]["features"]],
+            ["feat2", "feat1"],
+        )
+
+        class KeepMetaOrderingLayer(PostGISVectorLayer):
+            model = Feature
+            id = "features"
+            clear_ordering = False
+
+        with CaptureQueriesContext(connection) as ctx:
+            KeepMetaOrderingLayer().get_tile(0, 0, 0)
+        self.assertIn("ORDER BY", ctx[0]["sql"])
+
+    def test_simplify_tolerance_applies_st_simplify_preserve_topology(self):
+        class SimplifiedPostGISLayer(PostGISVectorLayer):
+            model = Feature
+            id = "features"
+            tile_fields = ("name",)
+            simplify_tolerance = 2
+
+        with CaptureQueriesContext(connection) as ctx:
+            tile = SimplifiedPostGISLayer().get_tile(0, 0, 0)
+        self.assertIn("ST_SimplifyPreserveTopology(", ctx[0]["sql"])
+        decoded = mapbox_vector_tile.decode(tile)
+        self.assertEqual(len(decoded["features"]["features"]), 2)
+
+        class DynamicSimplifyLayer(PostGISVectorLayer):
+            model = Feature
+            id = "features"
+
+            def get_simplify_tolerance(self, z):
+                return self.get_tile_resolution(z) * 2 if z < 1 else None
+
+        with CaptureQueriesContext(connection) as ctx:
+            DynamicSimplifyLayer().get_tile(0, 0, 1)
+        self.assertNotIn("ST_SimplifyPreserveTopology(", ctx[0]["sql"])
 
 
 class PythonVectorLayerTestCase(BackendVectorLayerBaseTest):

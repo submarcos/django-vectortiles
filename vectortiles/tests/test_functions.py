@@ -5,7 +5,12 @@ from django.contrib.gis.db.models import GeometryField
 from django.test import TestCase
 
 from test_vectortiles.test_app.models import Feature
-from vectortiles.backends.postgis.functions import MakeEnvelope, TileEnvelope
+from vectortiles.backends.postgis.functions import (
+    MakeEnvelope,
+    Simplify,
+    SimplifyPreserveTopology,
+    TileEnvelope,
+)
 
 
 class MakeEnvelopeTestCase(TestCase):
@@ -46,3 +51,13 @@ class TileEnvelopeTestCase(TestCase):
             str(features.query),
             r"ST_Transform\(\(?ST_TileEnvelope\(1, 0, 0, margin => 0\.0625\)\)?, 4326\)",
         )
+
+
+class SimplifyFunctionsTestCase(TestCase):
+    def test_simplify_generates_st_simplify(self):
+        qs = Feature.objects.annotate(simplified=Simplify("geom", 0.1))
+        self.assertIn("ST_Simplify(", str(qs.query))
+
+    def test_simplify_preserve_topology_generates_st_simplifypreservetopology(self):
+        qs = Feature.objects.annotate(simplified=SimplifyPreserveTopology("geom", 0.1))
+        self.assertIn("ST_SimplifyPreserveTopology(", str(qs.query))

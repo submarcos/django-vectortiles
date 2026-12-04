@@ -1,5 +1,5 @@
 from django.contrib.gis.db.models import GeometryField
-from django.contrib.gis.db.models.functions import GeoFunc
+from django.contrib.gis.db.models.functions import GeoFunc, GeomOutputGeoFunc
 from django.db.models import Func
 from django.utils.functional import cached_property
 
@@ -51,3 +51,11 @@ class AsMVTGeom(GeoFunc):
     @cached_property
     def output_field(self):
         return RawGeometryField()
+
+
+class Simplify(GeomOutputGeoFunc):
+    function = "ST_Simplify"
+
+
+class SimplifyPreserveTopology(GeomOutputGeoFunc):
+    function = "ST_SimplifyPreserveTopology"
