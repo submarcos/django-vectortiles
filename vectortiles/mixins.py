@@ -40,28 +40,33 @@ class BaseTileJSONView(BaseVectorView):
     max_zoom = None  # 0 - 30 range. greater than equal than min_zoom. By default, it's max_zoom of all layers.
     fill_zoom = None
     legend = None
-    bounds = [-180, -85.05112877980659, 180, 85.0511287798066]
+    bounds = (-180, -85.05112877980659, 180, 85.0511287798066)
     center = None
     scheme = "xyz"
     version = "1.0.0"
 
-    def __init__(self, *args, **kwargs):
-        if self.get_min_zoom() > self.get_max_zoom():
+    def validate_zoom(self, min_zoom=None, max_zoom=None):
+        """Validate min_zoom and max_zoom bounds according to TileJSON 3.0.0."""
+        if min_zoom is None:
+            min_zoom = self.get_min_zoom()
+        if max_zoom is None:
+            max_zoom = self.get_max_zoom()
+        if min_zoom > max_zoom:
             msg = "min_zoom must be lower than equal than max_zoom"
             raise ValueError(msg)
-        if not (0 <= self.get_min_zoom() <= 30):
+        if not (0 <= min_zoom <= 30):
             msg = "min_zoom should be in range 0 - 30"
             raise ValueError(msg)
-        if not (0 <= self.get_max_zoom() <= 30):
+        if not (0 <= max_zoom <= 30):
             msg = "max_zoom should be in range 0 - 30"
             raise ValueError(msg)
-        super().__init__(*args, **kwargs)
 
-    def get_min_zoom(self):
+    def get_min_zoom(self, layers=None):
         """Get tilejson minzoom from layers or self.min_zoom"""
+        layers = self.get_layers() if layers is None else layers
         try:
             # minimum zoom level from layers
-            layers_min_zoom = min(layer.get_min_zoom() for layer in self.get_layers())
+            layers_min_zoom = min(layer.get_min_zoom() for layer in layers)
         except ValueError:
             # case there is no layer defined ...
             layers_min_zoom = None
@@ -76,11 +81,12 @@ class BaseTileJSONView(BaseVectorView):
         # if self.min_zoom not defined, return layers_min_zoom or 0
         return layers_min_zoom if layers_min_zoom is not None else 0
 
-    def get_max_zoom(self):
+    def get_max_zoom(self, layers=None):
         """Get tilejson maxzoom from layers or self.max_zoom"""
+        layers = self.get_layers() if layers is None else layers
         try:
             # maximum zoom level from layers
-            layers_max_zoom = min(layer.get_max_zoom() for layer in self.get_layers())
+            layers_max_zoom = max(layer.get_max_zoom() for layer in layers)
         except ValueError:
             # case there is no layer defined ...
             layers_max_zoom = None
@@ -133,6 +139,10 @@ class BaseTileJSONView(BaseVectorView):
 
     def get_tilejson(self, tile_url, version="3.0.0"):
         # https://github.com/mapbox/tilejson-spec/tree/master/3.0.0
+        layers = self.get_layers()
+        min_zoom = self.get_min_zoom(layers=layers)
+        max_zoom = self.get_max_zoom(layers=layers)
+        self.validate_zoom(min_zoom=min_zoom, max_zoom=max_zoom)
         return {
             "tilejson": version,
             "name": self.get_name(),
@@ -140,16 +150,14 @@ class BaseTileJSONView(BaseVectorView):
             "legend": self.get_legend(),
             "attribution": self.get_attribution(),
             "tiles": self.get_tile_urls(tile_url),
-            "minzoom": self.get_min_zoom(),
-            "maxzoom": self.get_max_zoom(),
+            "minzoom": min_zoom,
+            "maxzoom": max_zoom,
             "fillzoom": self.get_fill_zoom(),
             "bounds": self.get_bounds(),
             "center": self.get_center(),
             "scheme": self.get_scheme(),
             "version": self.get_version(),
-            "vector_layers": [
-                layer.get_tilejson_vector_layer() for layer in self.get_layers()
-            ],
+            "vector_layers": [layer.get_tilejson_vector_layer() for layer in layers],
         }
 
 

@@ -2,6 +2,16 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+**Bugfixes**
+
+  - Fix ``BaseTileJSONView.get_max_zoom()`` returning the minimum instead of the maximum zoom level across layers.
+  - Defer ``BaseTileJSONView`` zoom validation from ``__init__()`` to ``get_tilejson()`` / ``validate_zoom()`` so ``as_view()`` kwargs and request-dependent ``get_layers()`` work properly, and evaluate ``get_layers()`` only once per TileJSON request.
+  - Make ``BaseTileJSONView.bounds`` an immutable tuple.
+
+
 1.0.2        (2025-07-09)
 -------------------------
 
