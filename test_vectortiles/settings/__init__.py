@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.gis",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
     "vectortiles",
     "test_vectortiles.test_app",
 ]
