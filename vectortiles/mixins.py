@@ -1,6 +1,7 @@
 import re
 from urllib.parse import unquote, urljoin, urlsplit
 
+from django.core.exceptions import ImproperlyConfigured
 from django.db import connections
 from django.urls import URLPattern, path
 
@@ -201,8 +202,11 @@ class BaseTileJSONView(BaseVectorView):
 class BaseVectorTileView(BaseVectorView):
     """Base mixin to handle vector tile in a django View"""
 
-    content_type = app_settings.VECTOR_TILES_CONTENT_TYPE
+    content_type = None
     invalid_tile_status = 400
+
+    def get_content_type(self):
+        return self.content_type or app_settings.VECTOR_TILES_CONTENT_TYPE
 
     @classmethod
     def validate_tile_coordinates(cls, z, x, y):
@@ -216,7 +220,7 @@ class BaseVectorTileView(BaseVectorView):
         layers = self.get_layers()
         if not layers:
             msg = "No layers defined"
-            raise Exception(msg)
+            raise ImproperlyConfigured(msg)
 
         batched_by_db = {}
         parts = []

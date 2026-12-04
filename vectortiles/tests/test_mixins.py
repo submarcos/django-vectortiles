@@ -1,8 +1,7 @@
-from unittest.mock import patch
+from django.core.exceptions import ImproperlyConfigured
+from django.test import RequestFactory, TestCase, override_settings
 
-from django.test import RequestFactory, TestCase
-
-from test_vectortiles.test_app.models import Feature
+from test_vectortiles.test_app.models import Feature, FullDataLayer
 from vectortiles.backends import BaseVectorLayerMixin
 from vectortiles.mixins import BaseTileJSONView, BaseVectorTileView, BaseVectorView
 from vectortiles.views import TileJSONView
@@ -34,6 +33,52 @@ class BaseVectorLayerMixinTestCase(TestCase):
         instance = BaseVectorLayerMixin()
         self.assertEqual(instance.get_layer_fields(), {})
 
+    def test_get_layer_fields_explicit_overrides_auto_inference(self):
+        instance = BaseVectorLayerMixin(
+            model=Feature, tile_fields=("name",), layer_fields={"name": "Custom"}
+        )
+        self.assertEqual(instance.get_layer_fields(), {"name": "Custom"})
+
+    def test_get_layer_fields_auto_infers_tilejson_types(self):
+        layer_from_model = BaseVectorLayerMixin(
+            model=FullDataLayer,
+            tile_fields=("name", "min_zoom", "include_in_tilejson", "custom_annot"),
+        )
+        self.assertEqual(
+            layer_from_model.get_layer_fields(),
+            {
+                "name": "String",
+                "min_zoom": "Number",
+                "include_in_tilejson": "Boolean",
+                "custom_annot": "String",
+            },
+        )
+        layer_from_queryset = BaseVectorLayerMixin(
+            queryset=Feature.objects.all(),
+            tile_fields=("id", "name"),
+        )
+        self.assertEqual(
+            layer_from_queryset.get_layer_fields(),
+            {"id": "Number", "name": "String"},
+        )
+        layer_without_model = BaseVectorLayerMixin(tile_fields=("foo",))
+        self.assertEqual(layer_without_model.get_layer_fields(), {"foo": "String"})
+
+    def test_init_accepts_kwargs_and_getters(self):
+        request = RequestFactory().get("/tiles/0/0/0")
+        instance = BaseVectorLayerMixin(
+            request=request,
+            geom_field="centroid",
+            tile_extent=2048,
+            tile_buffer=128,
+            clip_geom=False,
+        )
+        self.assertIs(instance.request, request)
+        self.assertEqual(instance.get_geom_field(), "centroid")
+        self.assertEqual(instance.get_tile_extent(), 2048)
+        self.assertEqual(instance.get_tile_buffer(), 128)
+        self.assertFalse(instance.get_clip_geom())
+
     def test_get_tile_fields_returns_empty_tuple_by_default(self):
         instance = BaseVectorLayerMixin()
         self.assertEqual(instance.get_tile_fields(), ())
@@ -61,12 +106,19 @@ class BaseVectorLayerMixinTestCase(TestCase):
     def test_queryset_is_used(self):
         instance = BaseVectorLayerMixin()
         instance.queryset = Feature.objects.all()
-        self.assertEqual(instance.get_queryset(), instance.queryset)
+        qs = instance.get_queryset()
+        self.assertIsNot(qs, instance.queryset)
+        self.assertEqual(str(qs.query), str(instance.queryset.query))
 
     def test_get_queryset_falls_back_to_model_objects(self):
         instance = BaseVectorLayerMixin()
         instance.model = Feature
         self.assertEqual(list(instance.get_queryset()), [])
+
+    def test_get_queryset_raises_improperly_configured_without_model_or_queryset(self):
+        instance = BaseVectorLayerMixin()
+        with self.assertRaises(ImproperlyConfigured):
+            instance.get_queryset()
 
     def test_get_queryset_limit_returns_none_by_default(self):
         instance = BaseVectorLayerMixin()
@@ -222,13 +274,15 @@ class BaseTileJSONViewTestCase(TestCase):
         self.assertEqual(view.get_min_zoom(), 1)
         self.assertEqual(view.get_max_zoom(), 18)
 
+    @override_settings(
+        VECTOR_TILES_URLS=[
+            "https://tiles1.example.com/",
+            "https://tiles2.example.com/",
+        ]
+    )
     def test_get_tile_urls_uses_configured_vector_tiles_urls(self):
         view = BaseTileJSONView()
-        with patch(
-            "vectortiles.mixins.app_settings.VECTOR_TILES_URLS",
-            ["https://tiles1.example.com/", "https://tiles2.example.com/"],
-        ):
-            urls = view.get_tile_urls("/features/{z}/{x}/{y}")
+        urls = view.get_tile_urls("/features/{z}/{x}/{y}")
 
         self.assertEqual(
             urls,
@@ -250,14 +304,16 @@ class BaseTileJSONViewTestCase(TestCase):
         urls = view.get_tile_urls("{z}/{x}/{y}")
         self.assertEqual(urls, ["http://testserver/api/v1/city-and-states/{z}/{x}/{y}"])
 
+    @override_settings(
+        VECTOR_TILES_URLS=[
+            "https://tiles1.example.com/",
+            "https://tiles2.example.com/",
+        ]
+    )
     def test_get_tile_urls_resolves_relative_url_with_vector_tiles_urls(self):
         view = BaseTileJSONView()
         view.request = RequestFactory().get("/api/v1/city-and-states/tiles.json")
-        with patch(
-            "vectortiles.mixins.app_settings.VECTOR_TILES_URLS",
-            ["https://tiles1.example.com/", "https://tiles2.example.com/"],
-        ):
-            urls = view.get_tile_urls("{z}/{x}/{y}")
+        urls = view.get_tile_urls("{z}/{x}/{y}")
 
         self.assertEqual(
             urls,
@@ -271,8 +327,21 @@ class BaseTileJSONViewTestCase(TestCase):
 class BaseVectorTileViewTestCase(TestCase):
     def test_get_layer_tiles_raises_when_no_layers_defined(self):
         view = BaseVectorTileView()
-        with self.assertRaisesRegex(Exception, "No layers defined"):
+        with self.assertRaisesRegex(ImproperlyConfigured, "No layers defined"):
             view.get_layer_tiles(0, 0, 0)
+
+    @override_settings(VECTOR_TILES_CONTENT_TYPE="application/x-protobuf")
+    def test_get_content_type_reads_dynamic_setting_and_class_override(self):
+        self.assertEqual(
+            BaseVectorTileView().get_content_type(), "application/x-protobuf"
+        )
+
+        class CustomContentTypeView(BaseVectorTileView):
+            content_type = "application/vnd.custom"
+
+        self.assertEqual(
+            CustomContentTypeView().get_content_type(), "application/vnd.custom"
+        )
 
     def test_get_content_status_returns_204_when_tile_is_empty(self):
         class EmptyTileView(BaseVectorTileView):

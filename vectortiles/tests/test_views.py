@@ -9,6 +9,7 @@ from test_vectortiles.test_app.models import Feature, Layer
 from test_vectortiles.test_app.views import FeatureAPIView
 from vectortiles.backends.postgis import VectorLayer as PostGISVectorLayer
 from vectortiles.rest_framework.renderers import MVTRenderer
+from vectortiles.rest_framework.views import TileJSONAPIView
 from vectortiles.views import MVTView, TileJSONView
 
 
@@ -354,6 +355,20 @@ class VectorTileDRFTestCase(VectorTileBaseTest):
     def test_mvt_renderer_returns_raw_bytes(self):
         renderer = MVTRenderer()
         self.assertEqual(renderer.render(b"raw-mvt-bytes"), b"raw-mvt-bytes")
+
+    def test_tilejson_api_view_returns_valid_tilejson(self):
+        class FeatureTileJSONAPIView(TileJSONAPIView):
+            name = "DRF Tileset"
+            tile_url = "/features/tile/{z}/{x}/{y}"
+
+        request = APIRequestFactory().get("/features/tiles.json")
+        response = FeatureTileJSONAPIView.as_view()(request)
+        response.render()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["name"], "DRF Tileset")
+        self.assertEqual(
+            response.data["tiles"], ["http://testserver/features/tile/{z}/{x}/{y}"]
+        )
 
     def test_mvt_viewset_tile_action_returns_valid_tile(self):
         response = self.client.get(reverse("feature-drf-viewset-tile", args=(0, 0, 0)))

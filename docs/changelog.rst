@@ -22,6 +22,10 @@ Unreleased
   
 **Enhancements**
 
+  - Read ``VECTOR_TILES_*`` settings dynamically via PEP 562 module ``__getattr__`` (full ``@override_settings`` support) and lazily load ``vectortiles.VectorLayer``.
+  - Add missing getters on ``BaseVectorLayerMixin`` (``get_geom_field()``, ``get_tile_extent()``, ``get_tile_buffer()``, ``get_clip_geom()``), accept ``**kwargs`` in ``__init__()``, clone ``self.queryset.all()`` in ``get_queryset()``, and raise ``ImproperlyConfigured`` when model/queryset or layers are missing.
+  - Auto-infer TileJSON ``fields`` types from Django model fields when ``layer_fields`` is not explicitly provided.
+  - Add ``TileJSONAPIView`` in ``vectortiles.rest_framework.views``.
   - Add ``spatial_lookup`` (defaults to ``"bboverlaps"`` for pure GiST ``&&`` filtering when ``clip_geom=True``, and ``"intersects"`` when ``clip_geom=False``), ``filter_geom_field`` (to keep GiST index usage when ``geom_field`` is an annotation), ``clear_ordering = True`` by default (strips inherited ``Meta.ordering`` while preserving explicit ``.order_by()`` and ``queryset_limit``), ``get_tile_resolution(z)``, and opt-in ``simplify_tolerance`` / ``get_simplify_tolerance(z)`` (PostGIS ``ST_SimplifyPreserveTopology``) on ``BaseVectorLayerMixin``.
   - Export ``Simplify`` and ``SimplifyPreserveTopology`` GeoDjango expressions in ``vectortiles.backends.postgis.functions``.
   - Add a dedicated PostGIS performance guide (``docs/performance.rst``).

@@ -129,6 +129,10 @@ Views & Mixins
 Django REST Framework
 *********************
 
+.. py:class:: vectortiles.rest_framework.views.TileJSONAPIView
+
+   DRF ``APIView`` combining ``BaseTileJSONView`` and ``rest_framework.views.APIView`` to serve TileJSON with DRF authentication, permissions, and renderers.
+
 .. py:class:: vectortiles.rest_framework.views.MVTAPIView
 
    DRF ``APIView`` combining ``BaseVectorTileView`` and ``MVTRenderer``.
