@@ -76,6 +76,36 @@ class BaseVectorLayerMixinTestCase(TestCase):
         instance = BaseVectorLayerMixin()
         self.assertIsNone(instance.get_id_field())
 
+    def test_get_filter_geom_field_defaults_to_geom_field(self):
+        instance = BaseVectorLayerMixin()
+        self.assertEqual(instance.get_filter_geom_field(), "geom")
+        instance.filter_geom_field = "indexed_geom"
+        self.assertEqual(instance.get_filter_geom_field(), "indexed_geom")
+
+    def test_get_spatial_lookup_defaults_based_on_clip_geom(self):
+        instance = BaseVectorLayerMixin()
+        self.assertEqual(instance.get_spatial_lookup(), "bboverlaps")
+        instance.clip_geom = False
+        self.assertEqual(instance.get_spatial_lookup(), "intersects")
+        instance.spatial_lookup = "bboverlaps"
+        self.assertEqual(instance.get_spatial_lookup(), "bboverlaps")
+
+    def test_get_tile_resolution_scales_with_zoom(self):
+        instance = BaseVectorLayerMixin()
+        res_z0 = instance.get_tile_resolution(0)
+        res_z1 = instance.get_tile_resolution(1)
+        self.assertAlmostEqual(res_z0 / 2, res_z1)
+        self.assertAlmostEqual(res_z0, 40075016.68557849 / 4096)
+
+    def test_get_simplify_tolerance_defaults_to_none_and_scales_with_zoom(self):
+        instance = BaseVectorLayerMixin()
+        self.assertIsNone(instance.get_simplify_tolerance(10))
+        instance.simplify_tolerance = 2
+        self.assertAlmostEqual(
+            instance.get_simplify_tolerance(10),
+            instance.get_tile_resolution(10) * 2,
+        )
+
 
 class BaseVectorViewTestCase(TestCase):
     def test_get_layers_uses_explicit_layers_when_defined(self):

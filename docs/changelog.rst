@@ -22,6 +22,9 @@ Unreleased
   
 **Enhancements**
 
+  - Add ``spatial_lookup`` (defaults to ``"bboverlaps"`` for pure GiST ``&&`` filtering when ``clip_geom=True``, and ``"intersects"`` when ``clip_geom=False``), ``filter_geom_field`` (to keep GiST index usage when ``geom_field`` is an annotation), ``clear_ordering = True`` by default (strips inherited ``Meta.ordering`` while preserving explicit ``.order_by()`` and ``queryset_limit``), ``get_tile_resolution(z)``, and opt-in ``simplify_tolerance`` / ``get_simplify_tolerance(z)`` (PostGIS ``ST_SimplifyPreserveTopology``) on ``BaseVectorLayerMixin``.
+  - Export ``Simplify`` and ``SimplifyPreserveTopology`` GeoDjango expressions in ``vectortiles.backends.postgis.functions``.
+  - Add a dedicated PostGIS performance guide (``docs/performance.rst``).
   - Combine multiple PostGIS ``VectorLayer`` classes sharing the same database alias into a single SQL query via ``COALESCE(..., ''::bytea) || ...`` in ``BaseVectorTileView.get_layer_tiles()``, while preserving fallback to ``get_tile()`` for custom overrides and non-PostGIS backends.
   - Add ``id_field`` (and ``get_id_field()``) on ``BaseVectorLayerMixin`` to populate MVT feature IDs via PostGIS ``ST_AsMVT(..., feature_id_name)`` and ``mapbox_vector_tile`` (enables client-side ``setFeatureState`` in MapLibre / Mapbox GL JS).
   - Add ``TileEnvelope`` (``ST_TileEnvelope``) GeoDjango expression (PostGIS 3.1+) and use it in the PostGIS backend with ``margin`` matching ``tile_buffer / tile_extent`` so buffered features near tile edges are included.

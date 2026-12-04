@@ -12,6 +12,18 @@ class BaseVectorLayerMixin:
     min_zoom = 0
     max_zoom = 22
     geom_field = "geom"  # geom field to consider in qs
+    filter_geom_field = (
+        None  # optional indexed geom field used for spatial WHERE filter
+    )
+    spatial_lookup = (
+        None  # defaults to "bboverlaps" when clip_geom=True, "intersects" otherwise
+    )
+    clear_ordering = (
+        True  # strip inherited Meta.ordering unless queryset_limit or order_by is set
+    )
+    simplify_tolerance = (
+        None  # optional opt-in simplification tolerance in tile grid units (e.g. 2)
+    )
     id_field = None  # optional integer field used as MVT feature id
     layer_fields = None  # fields description
     tile_fields = None  # other fields to include from qs
@@ -44,6 +56,24 @@ class BaseVectorLayerMixin:
 
     def get_id_field(self):
         return self.id_field
+
+    def get_filter_geom_field(self):
+        return self.filter_geom_field or self.geom_field
+
+    def get_spatial_lookup(self):
+        if self.spatial_lookup is not None:
+            return self.spatial_lookup
+        return "bboverlaps" if self.clip_geom else "intersects"
+
+    def get_tile_resolution(self, z):
+        """Return WebMercator ground resolution (meters per tile grid unit) at zoom z."""
+        return 40075016.68557849 / (self.tile_extent * (1 << z))
+
+    def get_simplify_tolerance(self, z):
+        """Return simplification tolerance in WebMercator meters at zoom z, or None."""
+        if self.simplify_tolerance:
+            return self.get_tile_resolution(z) * self.simplify_tolerance
+        return None
 
     def get_tilejson_vector_layer(self):
         return {

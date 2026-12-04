@@ -4,7 +4,11 @@ from django.db import connections
 from django.db.models import F
 
 from vectortiles.backends import BaseVectorLayerMixin
-from vectortiles.backends.postgis.functions import AsMVTGeom, TileEnvelope
+from vectortiles.backends.postgis.functions import (
+    AsMVTGeom,
+    SimplifyPreserveTopology,
+    TileEnvelope,
+)
 
 
 class VectorLayer(BaseVectorLayerMixin):
@@ -28,8 +32,11 @@ class VectorLayer(BaseVectorLayerMixin):
         features = self.get_vector_tile_queryset(z, x, y)
         # filter features intersecting tile envelope (including buffer margin)
         margin = self.tile_buffer / self.tile_extent if self.tile_buffer else None
+        spatial_lookup = self.get_spatial_lookup()
         filters = {
-            f"{self.geom_field}__intersects": TileEnvelope(z, x, y, margin=margin)
+            f"{self.get_filter_geom_field()}__{spatial_lookup}": TileEnvelope(
+                z, x, y, margin=margin
+            )
         }
         features = features.filter(**filters)
         # avoid redundant ST_Transform when geometry is already stored in SRID 3857
@@ -38,6 +45,9 @@ class VectorLayer(BaseVectorLayerMixin):
             if self.get_geom_srid(features) == 3857
             else Transform(self.geom_field, 3857)
         )
+        simplify_tolerance = self.get_simplify_tolerance(z)
+        if simplify_tolerance:
+            geom_expr = SimplifyPreserveTopology(geom_expr, simplify_tolerance)
         # annotate prepared geometry for MVT
         features = features.annotate(
             **{
@@ -58,7 +68,11 @@ class VectorLayer(BaseVectorLayerMixin):
         # limit feature number if limit provided
         limit = self.get_queryset_limit()
         if limit:
+            if spatial_lookup == "bboverlaps":
+                features = features.filter(**{f"{self.mvt_geom_name}__isnull": False})
             features = features[:limit]
+        elif self.clear_ordering and not features.query.order_by:
+            features = features.order_by()
         # keep values to include in tile (extra included_fields + geometry)
         features = features.values(*fields)
         # generate MVT
