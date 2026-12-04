@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.gis",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
     "vectortiles",
     "test_vectortiles.test_app",
 ]
@@ -106,8 +107,6 @@ LANGUAGE_CODE = os.getenv("LANGUAGE_CODE", "en-us")
 TIME_ZONE = os.getenv("TZ", "UTC")
 
 USE_I18N = True
-
-USE_L10N = True
 
 USE_TZ = True
 

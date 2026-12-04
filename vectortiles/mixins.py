@@ -49,9 +49,6 @@ class BaseTileJSONView(BaseVectorView):
         if self.get_min_zoom() > self.get_max_zoom():
             msg = "min_zoom must be lower than equal than max_zoom"
             raise ValueError(msg)
-        if self.get_max_zoom() < self.get_min_zoom():
-            msg = "max_zoom must be greater than equal than min_zoom"
-            raise ValueError(msg)
         if not (0 <= self.get_min_zoom() <= 30):
             msg = "min_zoom should be in range 0 - 30"
             raise ValueError(msg)

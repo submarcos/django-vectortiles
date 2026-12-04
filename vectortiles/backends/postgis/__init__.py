@@ -53,4 +53,4 @@ class VectorLayer(BaseVectorLayerMixin):
             )
             row = cursor.fetchone()[0]
             # psycopg2 returns memoryview, psycopg returns bytes
-            return row.tobytes() if isinstance(row, memoryview) else row or b""
+            return bytes(row) if row else b""

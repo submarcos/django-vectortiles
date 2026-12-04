@@ -1,14 +1,10 @@
-ARG PYTHON_VERSION=3.13
+ARG PYTHON_VERSION=3.11
 
-FROM ubuntu:noble AS base
+FROM python:${PYTHON_VERSION}-bookworm AS base
 
-ENV PYTHONBUFFERED=1
+ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV DEBIAN_FRONTEND=noninteractive
-
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
-
-RUN uv python install ${PYTHON_VERSION}
 
 RUN mkdir -p /code/src
 WORKDIR /code/src
@@ -30,8 +26,6 @@ EXPOSE 8000
 
 FROM base AS build
 
-ARG PYTHON_VERSION
-
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update -qq && apt-get install -y -qq \
@@ -41,35 +35,32 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 USER django
 
-RUN uv venv -p $PYTHON_VERSION /code/venv
-ENV UV_PYTHON=/code/venv/bin/python
-ENV UV_LINK_MODE=copy
+RUN python -m venv /code/venv
+ENV PATH="/code/venv/bin:$PATH"
 
 COPY --chown=django:django README.md ./
 COPY --chown=django:django pyproject.toml ./
-COPY --chown=django:django vectortiles/VERSION.md vectortiles/
-RUN uv pip install .
+COPY --chown=django:django vectortiles/_version.py vectortiles/
+RUN pip install --no-cache-dir .
 
 FROM build AS dev
 
 # Install dev requirements
+RUN pip install --no-cache-dir .[dev] -U
 
-RUN uv pip install .[dev] -U
-
-CMD ["/code/venv/bin/python", "runserver", "0.0.0.0:8000"]
+CMD ["/code/venv/bin/python", "manage.py", "runserver", "0.0.0.0:8000"]
 
 FROM base AS prod
 
-ENV UV_PYTHON=/code/venv/bin/python
-
 COPY --chown=django:django --from=build /code/venv /code/venv
-COPY --chown=django:django --from=build /home/django/.local/share/uv /home/django/.local/share/uv
+ENV PATH="/code/venv/bin:$PATH"
+
 COPY --chown=django:django pyproject.toml pyproject.toml
 COPY --chown=django:django manage.py manage.py
 COPY --chown=django:django vectortiles /code/src/vectortiles
 COPY --chown=django:django test_vectortiles /code/src/test_vectortiles
 
 USER django
-RUN uv pip install gunicorn psycopg djangorestframework
+RUN pip install --no-cache-dir gunicorn psycopg djangorestframework
 
 CMD ["/code/venv/bin/gunicorn", "-b", "0.0.0.0:8000", "test_vectortiles.wsgi:application", "--workers", "1"]

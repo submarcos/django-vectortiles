@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgis/postgis:12-2.5
+    image: postgis/postgis:16-3.5
     volumes:
       - postgres:/var/lib/postgresql/data
     env_file:
@@ -13,7 +13,7 @@ services:
       context: .
       target: dev
       args:
-        - PYTHON_VERSION=3.9
+        - PYTHON_VERSION=3.11
     depends_on:
       - postgres
     environment:
