@@ -5,6 +5,7 @@ from typing import Any
 import mapbox_vector_tile
 from django.contrib.gis.db.models.functions import Intersection, Transform
 from django.contrib.gis.geos import Polygon
+from django.db.models import F
 
 from vectortiles.backends import BaseVectorLayerMixin
 
@@ -35,32 +36,41 @@ class VectorLayer(BaseVectorLayerMixin):
         )
         clip_bbox.srid = 3857
 
-        filters = {f"{geom_field}__intersects": clip_bbox}
+        filters = {f"{self.get_filter_geom_field()}__intersects": clip_bbox}
         features = features.filter(**filters)
         # limit feature number if limit provided
         limit = self.get_queryset_limit()
         if limit:
             features = features[:limit]
+        elif self.clear_ordering and not features.query.order_by:
+            features = features.order_by()
+
+        geom_expr = (
+            F(geom_field)
+            if self.get_geom_srid(features) == 3857
+            else Transform(geom_field, 3857)
+        )
         features = features.annotate(
-            clipped=(
-                Intersection(Transform(geom_field, 3857), clip_bbox)
-                if clip_geom
-                else Transform(geom_field, 3857)
-            )
+            clipped=(Intersection(geom_expr, clip_bbox) if clip_geom else geom_expr)
         )
         id_field = self.get_id_field()
         prop_fields = tuple(key for key in self.get_tile_fields() if key != id_field)
         value_fields = ("clipped", *prop_fields, *((id_field,) if id_field else ()))
+        simplify_tolerance = self.get_simplify_tolerance(z)
         tile_features: list[dict[str, Any]] = []
         for row in features.values(*value_fields):
-            if row["clipped"] is not None and not row["clipped"].empty:
-                feat: dict[str, Any] = {
-                    "geometry": bytes(row["clipped"].wkb),
-                    "properties": {key: row[key] for key in prop_fields},
-                }
-                if id_field:
-                    feat["id"] = row[id_field]
-                tile_features.append(feat)
+            geom = row["clipped"]
+            if geom is not None and not geom.empty:
+                if simplify_tolerance:
+                    geom = geom.simplify(simplify_tolerance, preserve_topology=True)
+                if not geom.empty:
+                    feat: dict[str, Any] = {
+                        "geometry": bytes(geom.wkb),
+                        "properties": {key: row[key] for key in prop_fields},
+                    }
+                    if id_field:
+                        feat["id"] = row[id_field]
+                    tile_features.append(feat)
         if tile_features:
             tile = {
                 "name": self.get_id(),

@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from django.contrib.gis.db.models.functions import Transform
-from django.core.exceptions import FieldDoesNotExist
 from django.db import connections
 from django.db.models import F
 
@@ -14,9 +13,6 @@ from vectortiles.backends.postgis.functions import (
     TileEnvelope,
 )
 
-if TYPE_CHECKING:
-    from django.db.models import QuerySet
-
 
 class VectorLayer(BaseVectorLayerMixin):
     mvt_geom_name: str = "geom_prepared"
@@ -24,13 +20,6 @@ class VectorLayer(BaseVectorLayerMixin):
     def can_batch_tile_sql(self) -> bool:
         """Return True if this layer can be combined with other PostGIS layers in one query."""
         return type(self).get_tile is VectorLayer.get_tile
-
-    def get_geom_srid(self, queryset: QuerySet[Any]) -> int | None:
-        try:
-            field = queryset.model._meta.get_field(self.get_geom_field())
-        except FieldDoesNotExist:
-            return None
-        return getattr(field, "srid", None)
 
     def get_tile_sql(self, x: int, y: int, z: int) -> tuple[str, list[Any], str] | None:
         """Return (sql, params, db_alias) for this layer's ST_AsMVT query, or None if out of zoom."""

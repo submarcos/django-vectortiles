@@ -7,9 +7,9 @@ Generating vector tiles dynamically from PostGIS is fast when queries are struct
 1. Fast GiST bounding-box filtering by default (``spatial_lookup``)
 *******************************************************************
 
-Following PostGIS ``ST_AsMVT`` best practices, ``VectorLayer`` defaults to ``bboverlaps`` (pure GiST ``&&`` operator) when ``clip_geom = True`` (the default), and falls back to ``intersects`` (``ST_Intersects``) when ``clip_geom = False``.
+Following PostGIS ``ST_AsMVT`` best practices, ``VectorLayer`` defaults to ``bboverlaps`` (pure GiST ``&&`` operator) when ``clip_geom = True`` and ``queryset_limit`` is not set, and falls back to ``intersects`` (``ST_Intersects``) when ``clip_geom = False`` or ``queryset_limit`` is set (avoiding duplicate ``ST_AsMVTGeom`` evaluation in the ``WHERE`` clause).
 
-With ``clip_geom = True``, ``ST_AsMVTGeom`` already performs fast rectangular clipping and returns ``NULL`` for out-of-tile geometries (ignored by ``ST_AsMVT``), avoiding a redundant exact GEOS ``ST_Intersects`` check in the ``WHERE`` clause. When ``queryset_limit`` is also set with ``bboverlaps``, ``django-vectortiles`` automatically filters out ``NULL`` prepared geometries before slicing so empty geometries do not consume the limit quota.
+With ``clip_geom = True``, ``ST_AsMVTGeom`` already performs fast rectangular clipping and returns ``NULL`` for out-of-tile geometries (ignored by ``ST_AsMVT``), avoiding a redundant exact GEOS ``ST_Intersects`` check in the ``WHERE`` clause. If you explicitly set ``spatial_lookup = "bboverlaps"`` together with ``queryset_limit``, ``django-vectortiles`` automatically filters out ``NULL`` prepared geometries before slicing so empty geometries do not consume the limit quota.
 
 If a layer contains very large diagonal or non-subdivided ``MultiPolygon`` / ``MultiLineString`` geometries stored in a non-3857 SRID (where bounding-box false positives would trigger expensive ``ST_Transform`` calls), consider subdividing them with ``ST_Subdivide`` or explicitly overriding ``spatial_lookup = "intersects"``:
 
@@ -67,7 +67,7 @@ If you explicitly want to keep ``Meta.ordering`` without setting ``queryset_limi
 
 At low/medium zoom levels (typically ``z <= 12``), simplifying high-vertex linear or organic polygon layers (trails, rivers, forests, natural reserves) before ``ST_AsMVTGeom`` significantly reduces tile byte size.
 
-Set ``simplify_tolerance`` (expressed in **tile grid units**, e.g. ``2`` out of ``4096`` = 0.25 screen pixel on a 512px tile) to automatically apply ``ST_SimplifyPreserveTopology`` scaled to ``get_tile_resolution(z)``:
+Set ``simplify_tolerance`` (expressed in **tile grid units**, e.g. ``2`` out of ``4096`` = 0.25 screen pixel on a 512px tile) to automatically apply topology-preserving simplification scaled to ``get_tile_resolution(z)`` (``ST_SimplifyPreserveTopology`` on PostGIS, GEOS ``simplify(preserve_topology=True)`` on Python backend):
 
 .. code-block:: python
 
