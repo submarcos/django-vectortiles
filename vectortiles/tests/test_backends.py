@@ -214,14 +214,27 @@ class PostGISVectorLayerTestCase(BackendVectorLayerBaseTest):
         decoded = mapbox_vector_tile.decode(tile)
         self.assertEqual(len(decoded["features"]["features"]), 2)
 
-        class LimitedBBoxLayer(DefaultBBoxPostGISLayer):
+        class LimitedDefaultLayer(DefaultBBoxPostGISLayer):
             queryset_limit = 1
 
         with CaptureQueriesContext(connection) as ctx:
-            limited_tile = LimitedBBoxLayer().get_tile(0, 0, 0)
-        self.assertIn("IS NOT NULL", ctx[0]["sql"])
+            limited_tile = LimitedDefaultLayer().get_tile(0, 0, 0)
+        self.assertIn("ST_Intersects(", ctx[0]["sql"])
+        self.assertNotIn("IS NOT NULL", ctx[0]["sql"])
         decoded_limited = mapbox_vector_tile.decode(limited_tile)
         self.assertEqual(len(decoded_limited["features"]["features"]), 1)
+
+        class ExplicitLimitedBBoxLayer(DefaultBBoxPostGISLayer):
+            spatial_lookup = "bboverlaps"
+            queryset_limit = 1
+
+        with CaptureQueriesContext(connection) as ctx:
+            explicit_tile = ExplicitLimitedBBoxLayer().get_tile(0, 0, 0)
+        self.assertIn(" && ", ctx[0]["sql"])
+        self.assertIn("IS NOT NULL", ctx[0]["sql"])
+        self.assertEqual(
+            len(mapbox_vector_tile.decode(explicit_tile)["features"]["features"]), 1
+        )
 
         class UnclippedPostGISLayer(DefaultBBoxPostGISLayer):
             clip_geom = False
@@ -229,15 +242,6 @@ class PostGISVectorLayerTestCase(BackendVectorLayerBaseTest):
         with CaptureQueriesContext(connection) as ctx:
             UnclippedPostGISLayer().get_tile(0, 0, 0)
         self.assertIn("ST_Intersects(", ctx[0]["sql"])
-
-        class ExplicitIntersectsLayer(DefaultBBoxPostGISLayer):
-            spatial_lookup = "intersects"
-            queryset_limit = 1
-
-        with CaptureQueriesContext(connection) as ctx:
-            ExplicitIntersectsLayer().get_tile(0, 0, 0)
-        self.assertIn("ST_Intersects(", ctx[0]["sql"])
-        self.assertNotIn("IS NOT NULL", ctx[0]["sql"])
 
     def test_filter_geom_field_uses_indexed_column_for_where_clause(self):
         class CentroidIndexedLayer(PostGISVectorLayer):
@@ -458,3 +462,35 @@ class PythonVectorLayerTestCase(BackendVectorLayerBaseTest):
         first = decoded["features"]["features"][0]
         self.assertEqual(first["id"], feat1.pk)
         self.assertEqual(first["properties"], {"name": "feat1"})
+
+    def test_parity_filter_geom_field_clear_ordering_and_simplify_tolerance(self):
+        class ParityPythonLayer(PythonVectorLayer):
+            queryset = Feature.objects.annotate(centroid=Centroid("geom"))
+            geom_field = "centroid"
+            filter_geom_field = "geom"
+            id = "centroids"
+            tile_fields = ("name",)
+            simplify_tolerance = 2
+
+        with CaptureQueriesContext(connection) as ctx:
+            tile = ParityPythonLayer().get_tile(0, 0, 0)
+        sql = ctx[0]["sql"]
+        where_clause = sql.split("WHERE ")[1]
+        self.assertNotIn("ST_Centroid(", where_clause)
+        self.assertNotIn("ORDER BY", sql)
+        decoded = mapbox_vector_tile.decode(tile)
+        self.assertEqual(len(decoded["centroids"]["features"]), 2)
+
+    def test_skips_transform_when_geom_field_is_srid_3857(self):
+        class SRID3857PythonLayer(PythonVectorLayer):
+            model = Feature
+            id = "features"
+            clip_geom = False
+
+            def get_geom_srid(self, queryset):
+                return 3857
+
+        with CaptureQueriesContext(connection) as ctx:
+            SRID3857PythonLayer().get_tile(0, 0, 0)
+        select_clause = ctx[0]["sql"].split(" FROM ")[0]
+        self.assertNotIn("ST_Transform(", select_clause)

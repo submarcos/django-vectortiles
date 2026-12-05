@@ -66,6 +66,11 @@ class BaseVectorLayerMixinTestCase(TestCase):
         )
         layer_without_model = BaseVectorLayerMixin(tile_fields=("foo",))
         self.assertEqual(layer_without_model.get_layer_fields(), {"foo": "String"})
+        layer_with_id_field = BaseVectorLayerMixin(
+            model=Feature, id_field="id", tile_fields=["id", "name"]
+        )
+        self.assertEqual(layer_with_id_field.get_tile_fields(), ("id", "name"))
+        self.assertEqual(layer_with_id_field.get_layer_fields(), {"name": "String"})
 
     def test_init_accepts_kwargs_and_getters(self):
         request = RequestFactory().get("/tiles/0/0/0")
@@ -140,6 +145,9 @@ class BaseVectorLayerMixinTestCase(TestCase):
     def test_get_spatial_lookup_defaults_based_on_clip_geom(self):
         instance = BaseVectorLayerMixin()
         self.assertEqual(instance.get_spatial_lookup(), "bboverlaps")
+        instance.queryset_limit = 10
+        self.assertEqual(instance.get_spatial_lookup(), "intersects")
+        instance.queryset_limit = None
         instance.clip_geom = False
         self.assertEqual(instance.get_spatial_lookup(), "intersects")
         instance.spatial_lookup = "bboverlaps"

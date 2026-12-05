@@ -16,17 +16,22 @@ Unreleased
   - Fix outdated v0.x examples in ``docs/usage.rst`` (dynamic related model view, DRF ``MVTAPIView`` / ``ModelViewSet``, MapLibre GL JS v5).
   - Complete the ``Cache policy`` section and add ``Settings`` and ``API Reference`` documentation pages.
   - Update requirements and typos across ``README.md``, ``docs/installation.rst``, and ``docs/development.rst``.
-  
+
 **Bugfixes**
 
+  - Exclude ``id_field`` from auto-inferred TileJSON ``layer_fields`` so TileJSON matches emitted MVT feature properties.
+  - Ensure ``BaseVectorLayerMixin.get_tile_fields()`` always returns a ``tuple`` (even when ``tile_fields`` is defined as a ``list``).
   - Fix buffer size calculation in the Python backend (including ``tile_buffer = 0``), apply the buffer to the spatial filter with a clamped rectangular envelope, use ``values()`` instead of hydrating full model instances, and safely ignore empty clipped geometries.
   - Validate ``(z, x, y)`` tile coordinates in ``BaseVectorTileView`` and return HTTP ``400`` (configurable via ``invalid_tile_status``) on out-of-bounds requests without hitting the database.
   - Fix ``BaseTileJSONView.get_max_zoom()`` returning the minimum instead of the maximum zoom level across layers.
   - Defer ``BaseTileJSONView`` zoom validation from ``__init__()`` to ``get_tilejson()`` / ``validate_zoom()`` so ``as_view()`` kwargs and request-dependent ``get_layers()`` work properly, and evaluate ``get_layers()`` only once per TileJSON request.
   - Make ``BaseTileJSONView.bounds`` an immutable tuple.
-  - Fix missing get_url method (#56)
-  
+  - Fix missing ``get_url`` method (#56).
+
 **Enhancements**
+
+  - Align Python backend parity with PostGIS backend: support ``filter_geom_field``, ``clear_ordering``, ``simplify_tolerance``, and skipping redundant ``ST_Transform`` on ``SRID=3857`` geometries.
+  - Default ``get_spatial_lookup()`` to ``"intersects"`` when ``queryset_limit`` is set (avoiding duplicate ``ST_AsMVTGeom`` evaluation).
 
   - Read ``VECTOR_TILES_*`` settings dynamically via PEP 562 module ``__getattr__`` (full ``@override_settings`` support) and lazily load ``vectortiles.VectorLayer``.
   - Add missing getters on ``BaseVectorLayerMixin`` (``get_geom_field()``, ``get_tile_extent()``, ``get_tile_buffer()``, ``get_clip_geom()``), accept ``**kwargs`` in ``__init__()``, clone ``self.queryset.all()`` in ``get_queryset()``, and raise ``ImproperlyConfigured`` when model/queryset or layers are missing.

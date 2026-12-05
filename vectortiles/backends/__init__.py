@@ -88,24 +88,32 @@ class BaseVectorLayerMixin:
             return "Number"
         return "String"
 
+    def get_geom_srid(self, queryset: QuerySet[Any]) -> int | None:
+        try:
+            field = queryset.model._meta.get_field(self.get_geom_field())
+        except FieldDoesNotExist:
+            return None
+        return getattr(field, "srid", None)
+
     def get_layer_fields(self) -> dict[str, str]:
         if self.layer_fields is not None:
             return self.layer_fields
-        tile_fields = self.get_tile_fields()
-        if not tile_fields:
+        id_field = self.get_id_field()
+        prop_fields = tuple(f for f in self.get_tile_fields() if f != id_field)
+        if not prop_fields:
             return {}
         model = self.model or (
             self.queryset.model if self.queryset is not None else None
         )
         if model is None:
-            return {field_name: "String" for field_name in tile_fields}
+            return {field_name: "String" for field_name in prop_fields}
         return {
             field_name: self._infer_field_type(model, field_name)
-            for field_name in tile_fields
+            for field_name in prop_fields
         }
 
     def get_tile_fields(self) -> tuple[str, ...]:
-        return self.tile_fields or ()
+        return tuple(self.tile_fields) if self.tile_fields else ()
 
     def get_id_field(self) -> str | None:
         return self.id_field
@@ -116,6 +124,8 @@ class BaseVectorLayerMixin:
     def get_spatial_lookup(self) -> str:
         if self.spatial_lookup is not None:
             return self.spatial_lookup
+        if self.get_queryset_limit():
+            return "intersects"
         return "bboverlaps" if self.get_clip_geom() else "intersects"
 
     def get_tile_resolution(self, z: int) -> float:

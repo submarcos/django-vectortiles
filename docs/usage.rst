@@ -132,11 +132,10 @@ TileJSON and tile views share common metadata such as vector layers definitions,
 
 
     class CityAndStateTileJSON(CityAndStateBaseLayer, TileJSONView):
-        tile_url = "/city-and-states/{z}/{x}/{y}"
+        pass
 
 
     # in your urls.py file
-    from django.urls import path
     from your_app import views
 
     urlpatterns = [
