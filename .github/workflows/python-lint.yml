@@ -18,8 +18,6 @@ jobs:
         LANG: C.UTF-8
     steps:
       - uses: actions/checkout@v7
-      - name: OSSF Scorecard action
-        uses: ossf/scorecard-action@v2.6.0
       - name: Install ruff
         run: |
           pip install ruff
