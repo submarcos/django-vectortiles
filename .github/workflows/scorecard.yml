@@ -15,7 +15,7 @@ name: 'Scorecard supply-chain security'
   schedule:
     - cron: '15 14 * * 0'
   push:
-    branches: ['main']
+    branches: ['main', 'master']
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
